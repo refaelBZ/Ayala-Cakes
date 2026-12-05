@@ -8,6 +8,7 @@ import { serializeData } from '@/utils/serialization';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { buildBlogPostingSchema, isArticleStructuredData } from '@/utils/blogPostingSchema';
 import { jsonLd } from '@/utils/siteUrl';
+import { cleanMetaText } from '@/utils/metaText';
 
 // ISR: revalidated hourly + on demand when a post is edited (see API routes)
 export const revalidate = 3600;
@@ -32,15 +33,19 @@ export async function generateMetadata({ params }) {
     };
   }
 
+  const seoTitle = cleanMetaText(post.seoTitle);
+  const postTitle = cleanMetaText(post.title);
+  const description = cleanMetaText(post.metaDescription) || cleanMetaText(post.summary);
+
   return {
-    title: post.seoTitle || `${post.title} - בלוג הקונדיטוריה של אילה`,
-    description: post.metaDescription || post.summary,
+    title: seoTitle || `${postTitle} - בלוג הקונדיטוריה של אילה`,
+    description,
     keywords: post.focusKeyword ?
       [post.focusKeyword, ...(post.secondaryKeywords || []), ...(post.longtailKeywords || [])].join(', ')
       : `טיפים לאפייה, קונדיטוריה, ${post.title}`,
     openGraph: {
-      title: post.seoTitle || post.title,
-      description: post.metaDescription || post.summary,
+      title: seoTitle || postTitle,
+      description,
       images: post.socialImage ? [post.socialImage] : (post.image ? [post.image] : []),
       type: 'article',
       url: `/blog/${params.slug}`,
