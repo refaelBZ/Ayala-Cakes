@@ -1,12 +1,15 @@
 // Pure client-side SEO/AIO scoring for blog posts (Hebrew-aware).
 // Returns the exact state shapes consumed by Components/AddPostForm:
-//   { analysis, scores: { overall, keyword, content, metadata, ux }, recommendations }
+//   { analysis, scores: { overall, keyword, content, metadata, ux, aio }, recommendations }
+
+import { cleanMetaText } from '@/utils/metaText';
+import { normalizeFaqItems } from '@/utils/faq';
 
 export const SEO_GUIDELINES = {
   title: { min: 30, max: 70, optimal: 55 },
   seoTitle: { min: 30, max: 70, optimal: 55 },
   metaDescription: { min: 120, max: 155, optimal: 145 },
-  content: { min: 300, max: null, optimal: 900 }, // words
+  content: { min: 300, max: null, optimal: null }, // words; no optimal (Google: no preferred length)
   summary: { min: 100, max: 155, optimal: 130 },
   focusKeyword: { min: 1, max: 4, optimal: 2 }, // words
   headings: { min: 2, max: null, optimal: 4 },
@@ -16,7 +19,36 @@ export const SEO_GUIDELINES = {
   sentenceLength: { max: 25 }, // words per sentence
   keywordDensity: { min: 0.5, max: 3.0, optimal: 1.5 }, // percent
   directAnswer: { minWords: 40, maxWords: 120 }, // opening paragraph
+  numberFacts: { min: 3 }, // numeric facts in content
+  emDashWordsPer: 150, // at most one em dash per this many words
 };
+
+// Overall = weighted sub-scores (weights sum to 1)
+export const SCORE_WEIGHTS = { keyword: 0.2, content: 0.25, metadata: 0.2, ux: 0.15, aio: 0.2 };
+
+// The <title> a blog post actually renders with (app/blog/[slug]/page.jsx).
+// Scoring must measure this, not the on-page H1 title.
+export const BLOG_TITLE_SUFFIX = ' - בלוג הקונדיטוריה של אילה';
+
+// The <title> the page renders: whitespace collapsed, so the score measures the same text.
+export function getPostSeoTitle({ seoTitle = '', title = '' } = {}) {
+  const cleanSeoTitle = cleanMetaText(seoTitle);
+  const cleanTitle = cleanMetaText(title);
+  return cleanSeoTitle || (cleanTitle ? `${cleanTitle}${BLOG_TITLE_SUFFIX}` : '');
+}
+
+// OG image the page actually uses: socialImage, else the featured image.
+// Only a real URL counts (guards against stray text in the field).
+export function isImageUrl(value) {
+  return /^(https?:)?\/\//i.test((value || '').trim()) || (value || '').trim().startsWith('/');
+}
+
+export function getPostSocialImage({ socialImage = '', image = '' } = {}) {
+  if (isImageUrl(socialImage)) return socialImage;
+  return isImageUrl(image) ? image : '';
+}
+
+const HEBREW_LETTER = /[֐-׿]/;
 
 function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -75,6 +107,9 @@ function lengthStatus(field, value) {
   if (guideline.max && actualLength > guideline.max) {
     return { status: 'warning', message: `ארוך מדי (${actualLength} ${unit}, מקסימום ${guideline.max})` };
   }
+  if (!guideline.optimal) {
+    return { status: 'good', message: `אורך תקין (${actualLength} ${unit})` };
+  }
   if (Math.abs(actualLength - guideline.optimal) <= guideline.optimal * 0.1) {
     return { status: 'good', message: `אורך אופטימלי (${actualLength} ${unit})` };
   }
@@ -102,14 +137,18 @@ export function analyzePost(formData) {
     slug = '',
     image = '',
     socialImage = '',
+    faq = null,
   } = formData;
+  const faqCount = normalizeFaqItems(faq?.items).length;
 
   const plainText = stripHtml(content);
   const totalWords = wordCount(plainText);
 
   // ---- Field lengths -------------------------------------------------------
+  const renderedTitle = getPostSeoTitle({ seoTitle, title });
+  const ogImage = getPostSocialImage({ socialImage, image });
   const titleLength = lengthStatus('title', title);
-  const seoTitleLength = lengthStatus('seoTitle', seoTitle || title);
+  const seoTitleLength = lengthStatus('seoTitle', renderedTitle);
   const descriptionLength = lengthStatus('metaDescription', metaDescription);
   const contentLength = lengthStatus('content', content);
   const summaryLength = lengthStatus('summary', summary);
@@ -118,15 +157,25 @@ export function analyzePost(formData) {
   // ---- Keyword signals -----------------------------------------------------
   const keywordOccurrences = countKeyword(plainText, focusKeyword);
   const keywordDensity = totalWords > 0 ? (keywordOccurrences / totalWords) * 100 : 0;
-  const keywordInTitle = includesKeyword(title, focusKeyword);
+  const keywordInTitle = includesKeyword(renderedTitle, focusKeyword);
   const keywordInDescription = includesKeyword(metaDescription, focusKeyword);
   const keywordInContent = keywordOccurrences > 0 || includesKeyword(plainText, focusKeyword);
   const firstParagraph = firstParagraphText(content);
   const keywordInFirstParagraph = includesKeyword(firstParagraph, focusKeyword);
-  const urlSlugOptimal = Boolean(
-    slug && focusKeyword &&
-    slug.toLowerCase().includes(focusKeyword.trim().toLowerCase().replace(/\s+/g, '-'))
+  // Slugs are usually English while the keyword is Hebrew: then the check
+  // cannot pass by design, so it is N/A (null) and left out of the score.
+  const decodedSlug = (() => {
+    try { return decodeURIComponent(slug); } catch { return slug; }
+  })();
+  const urlSlugApplicable = !(
+    HEBREW_LETTER.test(focusKeyword) && !HEBREW_LETTER.test(decodedSlug)
   );
+  const urlSlugOptimal = urlSlugApplicable
+    ? Boolean(
+        decodedSlug && focusKeyword &&
+        decodedSlug.toLowerCase().includes(focusKeyword.trim().toLowerCase().replace(/\s+/g, '-'))
+      )
+    : null;
 
   const { min: dMin, max: dMax } = SEO_GUIDELINES.keywordDensity;
   const densityInRange = keywordDensity >= dMin && keywordDensity <= dMax;
@@ -141,7 +190,7 @@ export function analyzePost(formData) {
           : { status: 'good', message: `צפיפות מילת מפתח אופטימלית (${keywordDensity.toFixed(1)}%)` };
 
   // Stuffing: over-density, or the keyword repeated inside title / meta description
-  const keywordInTitleCount = countKeyword(title, focusKeyword);
+  const keywordInTitleCount = countKeyword(renderedTitle, focusKeyword);
   const keywordInDescCount = countKeyword(metaDescription, focusKeyword);
   const isStuffing = Boolean(
     focusKeyword && (keywordDensity > dMax || keywordInTitleCount >= 2 || keywordInDescCount >= 2)
@@ -171,11 +220,18 @@ export function analyzePost(formData) {
 
   const headingTexts = (content.match(/<h[23][^>]*>[\s\S]*?<\/h[23]>/g) || []).map(stripHtml);
   const questionHeadingCount = headingTexts.filter((t) => t.includes('?')).length;
-  const questionHeadings = totalHeadings === 0
-    ? { status: 'neutral', message: 'אין כותרות משנה לבדיקה' }
-    : questionHeadingCount > 0
-      ? { status: 'good', message: `${questionHeadingCount} כותרות בניסוח שאלה — מצוין למנועי AI ולמקטעים מומלצים` }
-      : { status: 'info', message: 'שקלי לנסח כותרת משנה אחת כשאלה (משפר חילוץ ע"י מנועי AI)' };
+  // A FAQ section (≥ 2 items) is question-answer structure too
+  const hasQuestions = questionHeadingCount > 0 || faqCount >= 2;
+  const questionHeadings = hasQuestions
+    ? {
+        status: 'good',
+        message: faqCount >= 2
+          ? `${faqCount} שאלות נפוצות${questionHeadingCount ? ` ו-${questionHeadingCount} כותרות בניסוח שאלה` : ''} — מצוין למנועי AI`
+          : `${questionHeadingCount} כותרות בניסוח שאלה — מצוין למנועי AI ולמקטעים מומלצים`,
+      }
+    : totalHeadings === 0
+      ? { status: 'warning', message: 'הוסיפי שאלות נפוצות, או כותרת משנה בניסוח שאלה' }
+      : { status: 'warning', message: 'נסחי כותרת משנה כשאלה, או הוסיפי שאלות נפוצות' };
 
   // ---- AIO: direct answer + scannability -----------------------------------
   const fpWords = wordCount(firstParagraph);
@@ -191,10 +247,33 @@ export function analyzePost(formData) {
           message: `פסקת הפתיחה צריכה לענות ישירות על שאלת החיפוש: ${minWords}-${maxWords} מילים (יש ${fpWords})${focusKeyword && !keywordInFirstParagraph ? ', ולכלול את מילת המפתח' : ''}`,
         };
 
-  const hasList = /<[ou]l[\s>]/.test(content);
+  const hasTable = /<table[\s>]/.test(content);
+  const hasList = /<[ou]l[\s>]/.test(content) || hasTable;
   const lists = hasList
-    ? { status: 'good', message: 'התוכן כולל רשימה — טוב לסריקה ע"י משתמשים ומנועי AI' }
-    : { status: 'warning', message: 'הוסיפי רשימת נקודות או רשימה ממוספרת — תוכן מובנה נסרק היטב ע"י מנועי AI' };
+    ? { status: 'good', message: `התוכן כולל ${hasTable ? 'טבלה' : 'רשימה'} — טוב לסריקה ע"י משתמשים ומנועי AI` }
+    : { status: 'warning', message: 'הוסיפי רשימה או טבלה — תוכן מובנה נסרק היטב ע"י מנועי AI' };
+
+  // Concrete facts (GEO paper: statistics addition; Bing: anchor claims in specifics)
+  const numberFacts = (plainText.match(/\d+(?:[.,]\d+)?/g) || []).length;
+  const { min: factsMin } = SEO_GUIDELINES.numberFacts;
+  const specifics = numberFacts >= factsMin
+    ? { status: 'good', message: `${numberFacts} נתונים מספריים (כמויות, זמנים, מידות) — מנועי AI מעדיפים לצטט פרטים מדויקים` }
+    : { status: 'warning', message: `הוסיפי נתונים מדויקים: כמויות, זמני אפייה, טמפרטורות, מחירים (יש ${numberFacts}, מומלץ ${factsMin}+)` };
+
+  // Quotations (GEO paper: quotation addition was the strongest single method)
+  // Straight quotes are skipped: Hebrew acronyms (צה"ל) use them
+  const curlyQuote = plainText.match(/[“«]([^”»]+)[”»]/);
+  const hasQuote = /<blockquote[\s>]/.test(content) ||
+    Boolean(curlyQuote && wordCount(curlyQuote[1]) >= 3);
+  const quotation = hasQuote
+    ? { status: 'good', message: 'התוכן כולל ציטוט' }
+    : { status: 'info', message: 'שקלי להוסיף ציטוט (של לקוחה, מומחה או מקור) — מעלה סיכוי לציטוט ע"י מנועי AI' };
+
+  // Em dash overuse (Bing: avoid decorative punctuation and overused em dashes)
+  const emDashCount = (plainText.match(/—/g) || []).length;
+  const emDashes = totalWords > 0 && emDashCount > Math.max(2, totalWords / SEO_GUIDELINES.emDashWordsPer)
+    ? { status: 'info', message: `יש הרבה מקפים ארוכים (${emDashCount}) — פצלי למשפטים או השתמשי בפסיק` }
+    : { status: 'good', message: 'פיסוק נקי' };
 
   // ---- Links (internal vs external) ----------------------------------------
   const linkHrefs = [...(content || '').matchAll(/<a[^>]+href="([^"]*)"/g)].map((m) => m[1]);
@@ -209,7 +288,7 @@ export function analyzePost(formData) {
 
   const externalLinks = externalCount >= SEO_GUIDELINES.externalLinks.min
     ? { status: 'good', message: `קישורים חיצוניים: ${externalCount}` }
-    : { status: 'info', message: 'שקלי להוסיף קישור חיצוני למקור סמכותי' };
+    : { status: 'warning', message: 'הוסיפי קישור חיצוני למקור אמין' };
 
   const links = linkHrefs.length === 0
     ? { status: 'warning', message: 'אין קישורים בתוכן' }
@@ -253,43 +332,62 @@ export function analyzePost(formData) {
     : hasImages
       ? { status: 'good', message: 'כל התמונות כוללות טקסט חלופי' }
       : { status: 'neutral', message: 'אין תמונות בתוכן' };
-  const socialImageStatus = socialImage
-    ? { status: 'good', message: 'תמונה לרשתות חברתיות קיימת' }
-    : { status: 'warning', message: 'חסרה תמונה לרשתות חברתיות' };
+  const socialImageStatus = socialImage && !isImageUrl(socialImage)
+    ? { status: 'bad', message: 'בשדה התמונה לרשתות יש טקסט ולא קישור לתמונה' }
+    : isImageUrl(socialImage)
+      ? { status: 'good', message: 'תמונה לרשתות חברתיות קיימת' }
+      : ogImage
+        ? { status: 'good', message: 'בשיתוף תוצג התמונה הראשית' }
+        : { status: 'warning', message: 'חסרה תמונה לרשתות חברתיות' };
 
   // ---- Scores ---------------------------------------------------------------
+  // Density is a weak signal (Google: no ideal density), so it weighs 15 only
   let keywordScore = 0;
-  if (keywordInTitle) keywordScore += 20;
+  if (keywordInTitle) keywordScore += 25;
   if (keywordInDescription) keywordScore += 15;
-  if (keywordInContent) keywordScore += 10;
-  if (keywordInFirstParagraph) keywordScore += 15;
+  if (keywordInContent) keywordScore += 15;
+  if (keywordInFirstParagraph) keywordScore += 20;
   if (urlSlugOptimal) keywordScore += 10;
-  if (densityInRange) keywordScore += 30;
+  if (densityInRange) keywordScore += 15;
+  // N/A slug check: rescale so the max stays reachable (90 → 100)
+  if (!urlSlugApplicable) keywordScore = (keywordScore / 90) * 100;
   if (isStuffing) keywordScore -= 25; // active penalty, not just a warning
-  keywordScore = Math.max(0, Math.min(100, keywordScore));
+  keywordScore = Math.round(Math.max(0, Math.min(100, keywordScore)));
 
+  // No bonus for an "optimal" length: Google has no preferred word count.
+  // Only content below the minimum loses points.
   let contentScore = 0;
-  if (contentLength.status === 'good') contentScore += 20;
-  else if (contentLength.status === 'ok') contentScore += 12;
-  if (totalHeadings >= SEO_GUIDELINES.headings.min && headingHierarchyOk) contentScore += 10;
-  if (h1Count === 0) contentScore += 5;
-  if (directAnswerOk) contentScore += 15;
-  if (hasList) contentScore += 10;
-  if (hasImages) contentScore += 10;
-  if (allImagesHaveAlt) contentScore += 10;
-  if (internalCount >= SEO_GUIDELINES.internalLinks.min) contentScore += 10;
-  if (externalCount >= SEO_GUIDELINES.externalLinks.min) contentScore += 5;
-  if (paragraphCount >= 3) contentScore += 5;
-  contentScore = Math.min(100, contentScore);
+  if (totalWords >= SEO_GUIDELINES.content.min) contentScore += 15;
+  if (totalHeadings >= SEO_GUIDELINES.headings.min && headingHierarchyOk) contentScore += 15;
+  if (h1Count === 0) contentScore += 10;
+  if (hasImages) contentScore += 15;
+  if (allImagesHaveAlt) contentScore += 15;
+  if (internalCount >= SEO_GUIDELINES.internalLinks.min) contentScore += 20;
+  if (paragraphCount >= 3) contentScore += 10;
+  // "No H1" / "all alt" pass trivially on an empty body
+  contentScore = totalWords === 0 ? 0 : Math.min(100, contentScore);
+
+  // AIO: what answer engines extract and cite (Bing AI-answers guidance,
+  // GEO paper KDD 2024). See docs/SEO-AIO-Scoring.md for sources.
+  const hasSource = externalCount >= SEO_GUIDELINES.externalLinks.min;
+  let aioScore = 0;
+  if (directAnswerOk) aioScore += 25;
+  if (numberFacts >= factsMin) aioScore += 20;
+  else if (numberFacts > 0) aioScore += 10;
+  if (hasQuestions) aioScore += 15;
+  if (hasList) aioScore += 15;
+  if (hasSource) aioScore += 15;
+  if (hasQuote) aioScore += 10;
+  aioScore = Math.min(100, aioScore);
 
   let metadataScore = 0;
-  if (titleLength.status === 'good') metadataScore += 20;
-  else if (titleLength.status === 'ok') metadataScore += 15;
+  if (seoTitleLength.status === 'good') metadataScore += 20;
+  else if (seoTitleLength.status === 'ok') metadataScore += 15;
   if (descriptionLength.status === 'good') metadataScore += 20;
   else if (descriptionLength.status === 'ok') metadataScore += 15;
   if (slug) metadataScore += 20;
   if (image) metadataScore += 20;
-  if (socialImage) metadataScore += 20;
+  if (ogImage) metadataScore += 20;
   metadataScore = Math.min(100, metadataScore);
 
   let uxScore = 0;
@@ -300,29 +398,37 @@ export function analyzePost(formData) {
   uxScore = Math.min(100, uxScore);
 
   const overall = Math.round(
-    keywordScore * 0.25 + contentScore * 0.3 + metadataScore * 0.25 + uxScore * 0.2
+    keywordScore * SCORE_WEIGHTS.keyword +
+    contentScore * SCORE_WEIGHTS.content +
+    metadataScore * SCORE_WEIGHTS.metadata +
+    uxScore * SCORE_WEIGHTS.ux +
+    aioScore * SCORE_WEIGHTS.aio
   );
 
   // ---- Prioritized recommendations (impact = sub-points × category weight) ----
   const candidates = [
-    { failed: isStuffing, status: 'bad', message: keywordStuffing.message, impact: 6.25 },
-    { failed: Boolean(focusKeyword) && !densityInRange && !isStuffing, status: 'warning', message: keywordDensityStatus.message, impact: 7.5 },
-    { failed: contentLength.status === 'bad', status: 'bad', message: `התוכן קצר מדי — הרחיבי לפחות ל-${SEO_GUIDELINES.content.min} מילים`, impact: 6 },
-    { failed: Boolean(focusKeyword) && !keywordInTitle, status: 'bad', message: 'הוסיפי את מילת המפתח לכותרת הפוסט', impact: 5 },
-    { failed: descriptionLength.status === 'bad' || descriptionLength.status === 'pending', status: 'warning', message: `כתבי Meta Description באורך ${SEO_GUIDELINES.metaDescription.min}-${SEO_GUIDELINES.metaDescription.max} תווים`, impact: 5 },
-    { failed: descriptionLength.status === 'warning', status: 'warning', message: descriptionLength.message ? `Meta Description ${descriptionLength.message}` : `קצרי את ה-Meta Description מתחת ל-${SEO_GUIDELINES.metaDescription.max} תווים`, impact: 5 },
-    { failed: !image, status: 'warning', message: 'הוסיפי תמונה ראשית לפוסט', impact: 5 },
-    { failed: !socialImage, status: 'warning', message: 'הוסיפי תמונה לשיתוף ברשתות חברתיות', impact: 5 },
-    { failed: fpWords > 0 && !directAnswerOk, status: 'warning', message: directAnswer.message, impact: 4.5 },
-    { failed: h1Count > 0, status: 'bad', message: h1InContent.message, impact: 4 },
-    { failed: Boolean(focusKeyword) && !keywordInFirstParagraph, status: 'bad', message: 'שלבי את מילת המפתח בפסקה הראשונה', impact: 3.75 },
-    { failed: Boolean(focusKeyword) && !keywordInDescription, status: 'warning', message: 'שלבי את מילת המפתח ב-Meta Description', impact: 3.75 },
-    { failed: totalHeadings < SEO_GUIDELINES.headings.min, status: 'warning', message: `הוסיפי כותרות משנה (H2) לחלוקת התוכן — יש ${totalHeadings}, מומלץ ${SEO_GUIDELINES.headings.min}+`, impact: 3 },
-    { failed: !hasList, status: 'warning', message: lists.message, impact: 3 },
-    { failed: internalCount < SEO_GUIDELINES.internalLinks.min, status: 'warning', message: internalLinks.message, impact: 3 },
-    { failed: hasImages && !allImagesHaveAlt, status: 'warning', message: imageAlt.message, impact: 3 },
-    { failed: paragraphCount > 0 && longParagraphs.length > 0, status: 'warning', message: paragraphLength.message, impact: 5 },
-  ];
+    { failed: isStuffing, status: 'bad', message: keywordStuffing.message, points: 25, area: 'keyword' },
+    { failed: Boolean(focusKeyword) && !densityInRange && !isStuffing, status: 'warning', message: keywordDensityStatus.message, points: 15, area: 'keyword' },
+    { failed: contentLength.status === 'bad', status: 'bad', message: `התוכן קצר מדי — הרחיבי לפחות ל-${SEO_GUIDELINES.content.min} מילים`, points: 15, area: 'content' },
+    { failed: Boolean(focusKeyword) && !keywordInTitle, status: 'bad', message: 'הוסיפי את מילת המפתח לכותרת ה-SEO (או לכותרת הפוסט)', points: 25, area: 'keyword' },
+    { failed: descriptionLength.status === 'bad' || descriptionLength.status === 'pending', status: 'warning', message: `כתבי Meta Description באורך ${SEO_GUIDELINES.metaDescription.min}-${SEO_GUIDELINES.metaDescription.max} תווים`, points: 20, area: 'metadata' },
+    { failed: descriptionLength.status === 'warning', status: 'warning', message: descriptionLength.message ? `Meta Description ${descriptionLength.message}` : `קצרי את ה-Meta Description מתחת ל-${SEO_GUIDELINES.metaDescription.max} תווים`, points: 20, area: 'metadata' },
+    { failed: !image, status: 'warning', message: 'הוסיפי תמונה ראשית לפוסט', points: 20, area: 'metadata' },
+    { failed: !ogImage || (Boolean(socialImage) && !isImageUrl(socialImage)), status: socialImageStatus.status, message: socialImageStatus.message, points: 20, area: 'metadata' },
+    { failed: fpWords > 0 && !directAnswerOk, status: 'warning', message: directAnswer.message, points: 25, area: 'aio' },
+    { failed: plainText && numberFacts < factsMin, status: 'warning', message: specifics.message, points: 20, area: 'aio' },
+    { failed: Boolean(plainText) && !hasQuestions, status: 'warning', message: questionHeadings.message, points: 15, area: 'aio' },
+    { failed: plainText && !hasSource, status: 'warning', message: 'הוסיפי קישור למקור חיצוני אמין — מנועי AI מעדיפים תוכן עם מקורות', points: 15, area: 'aio' },
+    { failed: plainText && !hasQuote, status: 'info', message: quotation.message, points: 10, area: 'aio' },
+    { failed: h1Count > 0, status: 'bad', message: h1InContent.message, points: 10, area: 'content' },
+    { failed: Boolean(focusKeyword) && !keywordInFirstParagraph, status: 'bad', message: 'שלבי את מילת המפתח בפסקה הראשונה', points: 20, area: 'keyword' },
+    { failed: Boolean(focusKeyword) && !keywordInDescription, status: 'warning', message: 'שלבי את מילת המפתח ב-Meta Description', points: 15, area: 'keyword' },
+    { failed: totalHeadings < SEO_GUIDELINES.headings.min, status: 'warning', message: `הוסיפי כותרות משנה (H2) לחלוקת התוכן — יש ${totalHeadings}, מומלץ ${SEO_GUIDELINES.headings.min}+`, points: 15, area: 'content' },
+    { failed: !hasList, status: 'warning', message: lists.message, points: 15, area: 'aio' },
+    { failed: internalCount < SEO_GUIDELINES.internalLinks.min, status: 'warning', message: internalLinks.message, points: 20, area: 'content' },
+    { failed: hasImages && !allImagesHaveAlt, status: 'warning', message: imageAlt.message, points: 15, area: 'content' },
+    { failed: paragraphCount > 0 && longParagraphs.length > 0, status: 'warning', message: paragraphLength.message, points: 25, area: 'ux' },
+  ].map((c) => ({ ...c, impact: c.points * SCORE_WEIGHTS[c.area] }));
 
   const recommendations = candidates
     .filter((c) => c.failed)
@@ -350,6 +456,9 @@ export function analyzePost(formData) {
     questionHeadings,
     directAnswer,
     lists,
+    specifics,
+    quotation,
+    emDashes,
     images,
     imageAlt,
     links,
@@ -369,6 +478,7 @@ export function analyzePost(formData) {
       content: contentScore,
       metadata: metadataScore,
       ux: uxScore,
+      aio: aioScore,
     },
     recommendations,
   };

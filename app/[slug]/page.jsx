@@ -7,7 +7,17 @@ import { serializeData } from '@/utils/serialization';
 
 export const revalidate = 3600;
 
+// Old capitalized URLs (e.g. /Blog, from before the folder rename) fall through to [slug] on a
+// case-sensitive host. Redirect them here: a next.config redirect may match case-insensitively and loop.
+const LOWERCASE_ROUTES = new Set(['blog', 'shop', 'about', 'privacy', 'terms', 'favorites']);
+
+function redirectIfWrongCase(slug) {
+    const lower = slug.toLowerCase();
+    if (lower !== slug && LOWERCASE_ROUTES.has(lower)) permanentRedirect(`/${lower}`);
+}
+
 export async function generateMetadata({ params }) {
+    redirectIfWrongCase(params.slug);
     await connectToMongo();
     const resolved = await getPublicLanding(params.slug);
     if (!resolved?.page || resolved.redirectSlug || resolved.page.template !== 'workshop') return {};
@@ -15,6 +25,7 @@ export async function generateMetadata({ params }) {
 }
 
 export default async function LandingSlugPage({ params }) {
+    redirectIfWrongCase(params.slug);
     await connectToMongo();
     const resolved = await getPublicLanding(params.slug);
     if (!resolved?.page || resolved.page.template !== 'workshop') notFound();

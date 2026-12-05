@@ -1,6 +1,7 @@
 import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai';
 import { getBusinessContextPromptBlock, getWritingStylePromptBlock } from './businessContext';
-import { getFullBlogSeoRulesBlock, getPostSeoFieldsRulesBlock } from './seoPromptRules';
+import { getFullBlogSeoRulesBlock, getPostFaqRulesBlock, getPostSeoFieldsRulesBlock } from './seoPromptRules';
+import { normalizeFaqItems } from '@/utils/faq';
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
@@ -27,9 +28,28 @@ const POST_SEO_SCHEMA = {
     slug: { type: SchemaType.STRING },
     callToAction: { type: SchemaType.STRING },
     tags: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } },
+    faq: {
+      type: SchemaType.ARRAY,
+      items: {
+        type: SchemaType.OBJECT,
+        properties: {
+          question: { type: SchemaType.STRING },
+          answer: { type: SchemaType.STRING },
+        },
+        required: ['question', 'answer'],
+      },
+    },
   },
   required: ['seoTitle', 'metaDescription', 'focusKeyword', 'slug'],
 };
+
+// Gemini returns { question, answer }; the site stores { question, blocks }
+const toFaqItems = (faq) => normalizeFaqItems(
+  (Array.isArray(faq) ? faq : []).map((item) => ({
+    question: item?.question,
+    blocks: [{ type: 'paragraph', text: item?.answer }],
+  }))
+);
 
 const POST_SEO_CONFIG = {
   model: GEMINI_MODEL,
@@ -221,18 +241,20 @@ ${getBusinessContextPromptBlock()}
 ${styleBlock}
 ${getPostSeoFieldsRulesBlock()}
 
+${getPostFaqRulesBlock()}
+
 פוסט:
 כותרת: ${title}
 תקציר: ${summary}
-תוכן (קטע): ${toPlainExcerpt(content, 800)}
+תוכן: ${toPlainExcerpt(content, 6000)}
 מחבר: ${author}
 
-החזר JSON בלבד עם השדות: seoTitle, metaDescription, focusKeyword, secondaryKeywords, longtailKeywords, slug, callToAction, tags.
+החזר JSON בלבד עם השדות: seoTitle, metaDescription, focusKeyword, secondaryKeywords, longtailKeywords, slug, callToAction, tags, faq.
 אל תכלול structuredData — ייבנה בנפרד.`;
 
     const result = await model.generateContent(prompt);
     const parsed = parseJsonResponse(getResponseText(result), 'post SEO');
-    return { ...parsed, readingTime };
+    return { ...parsed, faq: { items: toFaqItems(parsed.faq) }, readingTime };
   } catch (error) {
     console.error('Error generating post SEO:', error);
     throw new Error('שגיאה ביצירת תוכן SEO: ' + error.message);
@@ -312,6 +334,7 @@ ${getFullBlogSeoRulesBlock()}
       slug: String(seo.slug || '').trim(),
       callToAction: String(seo.callToAction || '').trim(),
       tags: normalizeKeywordArray(seo.tags),
+      faq: seo.faq || { items: [] },
       readingTime,
     };
   } catch (error) {

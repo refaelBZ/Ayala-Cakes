@@ -6,6 +6,7 @@ import Header from "@/Components/Header";
 import Footer from "@/Components/Footer";
 import CookieConsent from "@/Components/CookieConsent";
 import PageViewTracker from "@/Components/PageViewTracker";
+import GoogleAnalytics from "@/Components/GoogleAnalytics";
 
 const ADMIN_SHELL_PATHS = ["/admin", "/login"];
 
@@ -33,6 +34,7 @@ export default function ConditionalSiteShell({ children }) {
     <>
       <Header />
       <PageViewTracker />
+      <GoogleAnalytics />
       {/* display:contents keeps children as direct flex items of body (no layout change) */}
       <main style={{ display: 'contents' }}>{children}</main>
       <Footer />

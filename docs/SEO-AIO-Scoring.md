@@ -157,11 +157,11 @@ Each check returns `{ status, message }` unless noted as boolean.
 
 | Check | Pass condition | Fail message (Hebrew) |
 |-------|----------------|---------------------|
-| Keyword in title | `includesKeyword(title, focusKeyword)` | הוסיפי את מילת המפתח לכותרת הפוסט |
+| Keyword in title | `includesKeyword(getPostSeoTitle(post), focusKeyword)` — the rendered `<title>` (`seoTitle`, else `title` + `BLOG_TITLE_SUFFIX`) | הוסיפי את מילת המפתח לכותרת ה-SEO |
 | Keyword in meta description | `includesKeyword(metaDescription, focusKeyword)` | שלבי את מילת המפתח ב-Meta Description |
 | Keyword in content | `countKeyword > 0` or substring in plain text | מילת המפתח לא נמצאה בתוכן |
 | Keyword in first paragraph | keyword in `firstParagraphText(content)` | שלבי את מילת המפתח בפסקה הראשונה |
-| Keyword in slug | slug contains keyword with spaces → hyphens | הוסף את מילת המפתח ל-URL |
+| Keyword in slug | decoded slug contains keyword with spaces → hyphens. **N/A (`null`)** when the keyword is Hebrew and the slug has no Hebrew; the keyword sub-score is then rescaled (÷90×100) | הוסף את מילת המפתח ל-URL |
 | Density in range | 0.5% ≤ density ≤ 3.0% | נמוכה/גבוהה מדי + percentage |
 | **Keyword stuffing** | NOT (density > 3% OR keyword ≥2× in title OR ≥2× in meta) | זוהתה דחיסת מילות מפתח |
 
@@ -178,15 +178,41 @@ Stuffing is the only check that **actively deducts points** from the keyword sub
 
 Quill toolbar allows H1/H2/H3. **Admins should use H2/H3 only** in body content.
 
-### AIO (AI / LLM optimization)
+### AIO (AI answer engines: ChatGPT, Perplexity, Gemini, AI Overviews)
 
-| Check | Pass condition |
-|-------|----------------|
-| **Direct answer** | First paragraph: 40–120 words AND (no keyword set OR keyword present) |
-| **Lists** | Content contains `<ul>` or `<ol>` |
-| Question headings | Informational; not scored, shown as `good` or `info` |
+Shown in its own sidebar group ("מנועי AI (AIO)") and scored as the `aio` sub-score.
 
-Direct answer targets LLM chunk extraction: the opening paragraph should answer the search intent immediately.
+| Check | Pass condition | Source |
+|-------|----------------|--------|
+| **Direct answer** | First paragraph: 40–120 words AND (no keyword set OR keyword present) | Bing: short answers that make sense out of context |
+| **Numeric facts** | ≥ 3 numbers in plain text (quantities, times, temperatures, prices) | GEO paper: statistics addition; Bing: anchor claims in specifics |
+| **Questions** | Any H2/H3 contains `?`, OR the post has ≥ 2 complete FAQ items (`formData.faq`) | Bing: direct questions with short answers |
+| **Lists / tables** | `<ul>`, `<ol>` or `<table>` | Bing: lists and comparison tables |
+| **External source** | ≥ 1 external link | GEO paper: cite sources |
+| **Quotation** | `<blockquote>`, or curly-quoted text (`“…”`, `«…»`) of ≥ 3 words. Straight quotes are ignored (Hebrew acronyms like צה"ל) | GEO paper: quotation addition (strongest single method) |
+| Em dashes | Info only: more than max(2, words/150) `—` | Bing: avoid overused em dashes |
+
+### FAQ section (spec: `docs/specs/blog-faq.md`)
+
+| Concern | Location |
+|---------|----------|
+| Item shape, normalize, `FAQPage` builder | `utils/faq.js` |
+| Display (`open` in blog, `collapsed` in landing pages) | `Components/FaqSection` |
+| Editor (blog + landing pages) | `Components/FaqEditor` (parts from `Components/LandingPageForm/parts.jsx`) |
+| Stored on post | `postModel.faq.items`; empty drafts dropped on write (`server/functions/postWrite.js`) |
+| JSON-LD | `app/blog/[slug]/page.jsx`, `Components/LandingPageView` |
+| AI proposal | `generatePostSEO` returns `faq.items`; rules in `getPostFaqRulesBlock()` (answers only from post content). Fills the editor only when it is empty |
+
+**What the sources say not to do** (and the score therefore does not reward): optimal word count, keyword density targets, splitting content into tiny chunks (Google), llms.txt (Google: not needed; no major engine states it uses it).
+
+### Sources (read 2026-12-05)
+
+- Google, *Optimizing your website for generative AI features on Google Search* — developers.google.com/search/docs/appearance/ai-features. No special AI optimization; no ideal length; no need to chunk; structured data must match visible content.
+- Google, *Changes to HowTo and FAQ rich results* (Aug 2023) — FAQ rich results only for well-known government and health sites.
+- Google, *Creating helpful, reliable, people-first content* — no preferred word count; clear bylines.
+- Microsoft Bing, *Optimizing your content for inclusion in AI search answers* (Oct 2025, about.ads.microsoft.com).
+- Aggarwal et al., *GEO: Generative Engine Optimization*, KDD 2024 (arXiv 2311.09735). Quotations ≈ +40%, statistics ≈ +33%, cite sources ≈ +28%, keyword stuffing ≈ −9% visibility. Limits: two engines, LLM-rewritten text.
+- OpenAI (OAI-SearchBot) and Perplexity (PerplexityBot) crawler docs: `app/robots.js` already allows both.
 
 ### Links
 
@@ -214,7 +240,7 @@ Sentence split: `.`, `!`, `?`
 | Check | Field | Pass condition |
 |-------|-------|----------------|
 | Featured image | `formData.image` | non-empty URL |
-| Social / OG image | `formData.socialImage` | non-empty |
+| Social / OG image | `getPostSocialImage(post)` | a URL in `socialImage`, else the featured image (same fallback as the page). Text that is not a URL → `bad` |
 | In-content images | HTML `<img>` | optional; alt text checked if present |
 | Alt text | in-content images | every `<img>` has non-empty `alt="..."` |
 
@@ -226,10 +252,10 @@ Static reminder only (`status: info`). Not measured. Message: יש לבדוק ת
 
 ## Scoring Model
 
-Four sub-scores (each capped 0–100), combined into **overall**:
+Five sub-scores (each capped 0–100), combined into **overall** with `SCORE_WEIGHTS`:
 
 ```
-overall = round(keyword × 0.25 + content × 0.30 + metadata × 0.25 + ux × 0.20)
+overall = round(keyword × 0.20 + content × 0.25 + metadata × 0.20 + ux × 0.15 + aio × 0.20)
 ```
 
 UI thresholds (same as before upgrade):
@@ -244,31 +270,40 @@ UI thresholds (same as before upgrade):
 
 | Signal | Points |
 |--------|--------|
-| Keyword in title | +20 |
+| Keyword in rendered title | +25 |
 | Keyword in meta description | +15 |
-| Keyword in content | +10 |
-| Keyword in first paragraph | +15 |
-| Keyword in slug | +10 |
-| Density in range (0.5–3%) | +30 |
+| Keyword in content | +15 |
+| Keyword in first paragraph | +20 |
+| Keyword in slug (N/A → rescaled ÷90×100) | +10 |
+| Density in range (0.5–3%) | +15 (weak signal: Google has no ideal density) |
 | **Keyword stuffing detected** | **−25** |
 
-Final: `clamp(0, 100)`.
+Final: `clamp(0, 100)`, rounded.
 
 ### Content sub-score (max 100)
 
 | Signal | Points |
 |--------|--------|
-| Content length `good` | +20 |
-| Content length `ok` | +12 |
-| Headings ≥ min AND hierarchy OK | +10 |
-| No H1 in content | +5 |
-| Direct answer OK | +15 |
-| Has list (`<ul>`/`<ol>`) | +10 |
-| Has in-content images | +10 |
-| All in-content images have alt | +10 |
-| Internal links ≥ 2 | +10 |
-| External links ≥ 1 | +5 |
-| Paragraph count ≥ 3 | +5 |
+| Content ≥ 300 words (no "optimal" bonus) | +15 |
+| Headings ≥ min AND hierarchy OK | +15 |
+| No H1 in content | +10 |
+| Has in-content images | +15 |
+| All in-content images have alt | +15 |
+| Internal links ≥ 2 | +20 |
+| Paragraph count ≥ 3 | +10 |
+
+Final: `min(100)`; `0` when the body is empty.
+
+### AIO sub-score (max 100)
+
+| Signal | Points |
+|--------|--------|
+| Direct answer OK | +25 |
+| ≥ 3 numeric facts (1–2 → +10) | +20 |
+| Question heading | +15 |
+| List or table | +15 |
+| External source link | +15 |
+| Quotation | +10 |
 
 Final: `min(100)`.
 
@@ -276,13 +311,13 @@ Final: `min(100)`.
 
 | Signal | Points |
 |--------|--------|
-| Title length `good` | +20 |
-| Title length `ok` | +15 |
+| Rendered `<title>` length `good` | +20 |
+| Rendered `<title>` length `ok` | +15 |
 | Meta description `good` | +20 |
 | Meta description `ok` | +15 |
 | Slug present | +20 |
 | Featured image present | +20 |
-| Social image present | +20 |
+| OG image resolvable (social or featured) | +20 |
 
 Final: `min(100)`.
 
@@ -307,32 +342,13 @@ When checks fail, candidates are ranked by **estimated impact on overall score**
 impact = subScorePoints × categoryWeight
 ```
 
-Example: stuffing penalty = 25 pts × 0.25 keyword weight = **6.25 impact**.
+Each candidate declares `points` and `area`; impact is computed as `points × SCORE_WEIGHTS[area]`, so it follows the weights automatically.
+
+Example: stuffing penalty = 25 pts × 0.20 keyword weight = **5 impact**.
 
 Top **5** failing checks are returned as `recommendations[]` and rendered at the top of the ניתוח SEO panel in `AddPostForm`.
 
-### Impact priority table (highest first)
-
-| Impact | Check |
-|--------|-------|
-| 7.5 | Density out of range (not stuffing) |
-| 6.25 | Keyword stuffing |
-| 6.0 | Content too short (< 300 words) |
-| 5.0 | Keyword missing from title |
-| 5.0 | Meta description missing / wrong length |
-| 5.0 | Missing featured image |
-| 5.0 | Missing social image |
-| 4.5 | Direct answer paragraph fails |
-| 4.0 | H1 inside content |
-| 3.75 | Keyword missing from first paragraph |
-| 3.75 | Keyword missing from meta description |
-| 3.0 | Too few H2/H3 headings |
-| 3.0 | No lists |
-| 3.0 | Too few internal links |
-| 3.0 | Missing alt text on in-content images |
-| 5.0 | Long paragraphs (>150 words) |
-
-To change recommendation priority, edit the `candidates` array in `analyzePost()` (`utils/seoScore.js`).
+To change recommendation priority, edit `points` / `area` in the `candidates` array in `analyzePost()` (`utils/seoScore.js`).
 
 ---
 

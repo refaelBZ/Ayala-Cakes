@@ -24,6 +24,10 @@ import styles from './style.module.scss';
 import PostCtaEditor from '@/Components/PostCtaBlock/PostCtaEditor';
 import { DEFAULT_POST_CTA, mapPostCtaFromPost, normalizePostCtaForDb } from '@/utils/postCta';
 import { analyzePost } from '@/utils/seoScore';
+import FaqEditor from '@/Components/FaqEditor';
+
+// Analysis keys shown in the "מנועי AI (AIO)" group, in display order
+const AIO_CHECKS = ['directAnswer', 'specifics', 'questionHeadings', 'lists', 'externalLinks', 'quotation', 'emDashes'];
 import { normalizeKeywordsList } from '@/utils/keywords';
 import {
   formatPublishDateInput,
@@ -39,6 +43,7 @@ import {
   EMBEDDED_IMAGE_ERROR,
   HEADING_HELP,
   EDITOR_IMAGE_HELP,
+  POST_SLUG_CHANGE_NOTE,
   SEO_DESCRIPTION_HELP,
   SLUG_HELP,
   firstFieldKey,
@@ -99,6 +104,7 @@ const mapPostToFormData = (post) => ({
         )
       : '',
   postCta: mapPostCtaFromPost(post),
+  faq: { items: post.faq?.items || [] },
 });
 
 const STATUS_LABELS = {
@@ -135,8 +141,9 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
     category: '',
     categoryId: '',
     postCta: { ...DEFAULT_POST_CTA, buttons: [], productIds: [] },
+    faq: { items: [] },
   });
-  
+
   // UI state
   const [isLoading, setIsLoading] = useState(false);
   const [isGeneratingSEO, setIsGeneratingSEO] = useState(false);
@@ -146,13 +153,13 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
   const [aiNotes, setAiNotes] = useState('');
   const [feedback, setFeedback] = useState({ type: '', message: '' });
   const [showSEOSection, setShowSEOSection] = useState(false);
-  // TODO: ADD FAQ state when needed in the future
   const [seoScores, setSeoScores] = useState({
     overall: 0,
     keyword: 0,
     content: 0,
     metadata: 0,
-    ux: 0
+    ux: 0,
+    aio: 0
   });
   const [seoRecommendations, setSeoRecommendations] = useState([]);
   const [expandedSections, setExpandedSections] = useState({
@@ -182,6 +189,9 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
     questionHeadings: { status: 'pending', message: '' },
     directAnswer: { status: 'pending', message: '' },
     lists: { status: 'pending', message: '' },
+    specifics: { status: 'pending', message: '' },
+    quotation: { status: 'pending', message: '' },
+    emDashes: { status: 'pending', message: '' },
     images: { status: 'pending', message: '' },
     imageAlt: { status: 'pending', message: '' },
     links: { status: 'pending', message: '' },
@@ -298,13 +308,11 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
           secondaryKeywords: normalizeKeywordsList(seoData.secondaryKeywords),
           longtailKeywords: normalizeKeywordsList(seoData.longtailKeywords),
           callToAction: seoData.callToAction || '',
-          socialImage: seoData.ogImageDescription || ''
+          // ogImageDescription is text, not an image URL: keep the admin's image
+          socialImage: prev.socialImage,
+          // Proposed FAQ fills an empty section only; never overwrite edited items
+          faq: prev.faq.items.length || !seoData.faq?.items?.length ? prev.faq : seoData.faq,
         }));
-
-        // שמירת FAQ שנוצר
-        if (seoData.faqSection) {
-          // TODO: ADD FAQ handling when needed
-        }
 
         setShowSEOSection(true);
         setFeedback({
@@ -393,6 +401,7 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
             return '';
           })(),
           callToAction: post.callToAction || '',
+          faq: post.faq?.items?.length ? post.faq : formData.faq,
         };
 
         const { scores } = analyzePost(nextFormData);
@@ -449,6 +458,7 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
       category: '',
       categoryId: '',
       postCta: { ...DEFAULT_POST_CTA, buttons: [], productIds: [] },
+      faq: { items: [] },
     });
   };
 
@@ -882,6 +892,19 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
                 <FieldError id="post-content-error">{fieldErrors.content}</FieldError>
               </div>
 
+              {/* FAQ: shown open at the end of the post + FAQPage JSON-LD */}
+              <div className={styles.metadataSection}>
+                <p className={styles.metadataSectionTitle}>שאלות נפוצות</p>
+                <p className={styles.fieldHintCompact}>
+                  2–6 שאלות שקוראים שואלים על הנושא, עם תשובה קצרה וישירה. מוצגות בסוף הפוסט.
+                </p>
+                <FaqEditor
+                  idPrefix="post-faq"
+                  items={formData.faq.items}
+                  onChange={(items) => setFormData((prev) => ({ ...prev, faq: { items } }))}
+                />
+              </div>
+
               <PostCtaEditor
                 value={formData.postCta}
                 onChange={(postCta) =>
@@ -984,8 +1007,6 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
                   ) : null}
                 </div>
               </div>
-
-                             {/* TODO: ADD FAQ display section when needed in the future */}
 
               <p className={styles.toolbarHint}>
                 שמירה ופרסום מתבצעות מהסרגל העליון. ניתן גם לשנות סטטוס בלשונית &quot;פרסום&quot; בצד.
@@ -1152,12 +1173,14 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
                     </span>
                     {formData.focusKeyword && (
                       <div className={styles.lengthIndicator}>
-                        <SeoStatusIndicator 
-                          {...getBooleanStatus(
-                            seoAnalysis.urlSlugOptimal,
-                            "מילת המפתח נמצאת ב-URL",
-                            "הוסף את מילת המפתח ל-URL"
-                          )} 
+                        <SeoStatusIndicator
+                          {...(seoAnalysis.urlSlugOptimal === null
+                            ? { status: 'neutral', message: 'כתובת באנגלית — לא נבדקת מול מילת מפתח בעברית' }
+                            : getBooleanStatus(
+                                seoAnalysis.urlSlugOptimal,
+                                "מילת המפתח נמצאת ב-URL",
+                                "הוסף את מילת המפתח ל-URL"
+                              ))}
                         />
                       </div>
                     )}
@@ -1180,7 +1203,7 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
                   <div className={styles.fieldHeader}>
                     <label>כותרת SEO</label>
                     <div className={styles.lengthIndicator}>
-                      <SeoStatusIndicator {...(formData.seoTitle ? seoAnalysis.seoTitleLength : seoAnalysis.titleLength)} />
+                      <SeoStatusIndicator {...seoAnalysis.seoTitleLength} />
                     </div>
                   </div>
                   <input
@@ -1365,41 +1388,13 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
                       </div>
                     )}
                     
-                    {/* Direct answer (AIO) */}
-                    {seoAnalysis.directAnswer && (
-                      <div className={styles.analysisItem}>
-                        <SeoStatusIndicator {...seoAnalysis.directAnswer} />
-                      </div>
-                    )}
-                    
-                    {/* Lists (AIO scannability) */}
-                    {seoAnalysis.lists && (
-                      <div className={styles.analysisItem}>
-                        <SeoStatusIndicator {...seoAnalysis.lists} />
-                      </div>
-                    )}
-                    
-                    {/* Question headings (AIO) */}
-                    {seoAnalysis.questionHeadings && (
-                      <div className={styles.analysisItem}>
-                        <SeoStatusIndicator {...seoAnalysis.questionHeadings} />
-                      </div>
-                    )}
-                    
                     {/* Internal links */}
                     {seoAnalysis.internalLinks && (
                       <div className={styles.analysisItem}>
                         <SeoStatusIndicator {...seoAnalysis.internalLinks} />
                       </div>
                     )}
-                    
-                    {/* External links */}
-                    {seoAnalysis.externalLinks && (
-                      <div className={styles.analysisItem}>
-                        <SeoStatusIndicator {...seoAnalysis.externalLinks} />
-                      </div>
-                    )}
-                    
+
                     {/* Sentence length */}
                     {seoAnalysis.sentenceLength && (
                       <div className={styles.analysisItem}>
@@ -1415,6 +1410,16 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
                     )}
                   </div>
                   
+                  {/* AIO: answer engines (ChatGPT, Perplexity, Gemini, AI Overviews) */}
+                  <div className={styles.analysisGroup}>
+                    <h4 className={styles.analysisGroupTitle}>מנועי AI (AIO)</h4>
+                    {AIO_CHECKS.filter((key) => seoAnalysis[key]).map((key) => (
+                      <div key={key} className={styles.analysisItem}>
+                        <SeoStatusIndicator {...seoAnalysis[key]} />
+                      </div>
+                    ))}
+                  </div>
+
                   {/* Media Optimization */}
                   <div className={styles.analysisGroup}>
                     <h4 className={styles.analysisGroupTitle}>מדיה</h4>
@@ -1481,6 +1486,13 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
                         {seoScores.ux}/100
                       </div>
                     </div>
+
+                    <div className={styles.subScoreItem}>
+                      <span>מנועי AI:</span>
+                      <div className={`${styles.subScoreValue} ${getScoreColor(seoScores.aio)}`}>
+                        {seoScores.aio}/100
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1512,6 +1524,7 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
       </div>
       {slugPrompt !== null && (
         <SlugChangeDialog
+          description={POST_SLUG_CHANGE_NOTE}
           onCancel={() => setSlugPrompt(null)}
           onConfirm={() => {
             const status = slugPrompt;

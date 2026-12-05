@@ -71,6 +71,18 @@ const Home = async () => {
           ))}
         </div>
       </div>
+      <div className={styles.topProducts}>
+        <h2 className={styles.sideTitle}>
+          סדנאות לימי הולדת וקבוצות
+        </h2>
+        <div className={styles.workshops}>
+          <p>חוויה יצירתית לימי הולדת, לנערות ולקבוצות בחיפה ובקריות.</p>
+          <div className={styles.workshopLinks}>
+            <Button href="/bento-workshop">סדנת בנטו</Button>
+            <Button href="/paint-cake-workshop">סדנת ציור על עוגות</Button>
+          </div>
+        </div>
+      </div>
       <h2 className={styles.title}>
         הטעם שעושה את ההבדל  </h2>
       <BelieveLine />
