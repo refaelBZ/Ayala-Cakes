@@ -90,7 +90,19 @@ const PostSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Post'
   }],
-  // TODO: ADD FAQ fields when needed in the future
+  // Visible FAQ + FAQPage JSON-LD. Same item shape as landing pages (utils/faq.js)
+  faq: {
+    items: [{
+      _id: false,
+      question: { type: String, default: '' },
+      blocks: [{
+        _id: false,
+        type: { type: String, enum: ['paragraph', 'list'], default: 'paragraph' },
+        text: { type: String, default: '' },
+        items: [{ type: String }],
+      }],
+    }],
+  },
   canonicalUrl: {
     type: String,
     required: false

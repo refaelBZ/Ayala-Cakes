@@ -24,6 +24,7 @@ import styles from './style.module.scss';
 import PostCtaEditor from '@/Components/PostCtaBlock/PostCtaEditor';
 import { DEFAULT_POST_CTA, mapPostCtaFromPost, normalizePostCtaForDb } from '@/utils/postCta';
 import { analyzePost } from '@/utils/seoScore';
+import FaqEditor from '@/Components/FaqEditor';
 
 // Analysis keys shown in the "מנועי AI (AIO)" group, in display order
 const AIO_CHECKS = ['directAnswer', 'specifics', 'questionHeadings', 'lists', 'externalLinks', 'quotation', 'emDashes'];
@@ -103,6 +104,7 @@ const mapPostToFormData = (post) => ({
         )
       : '',
   postCta: mapPostCtaFromPost(post),
+  faq: { items: post.faq?.items || [] },
 });
 
 const STATUS_LABELS = {
@@ -139,8 +141,9 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
     category: '',
     categoryId: '',
     postCta: { ...DEFAULT_POST_CTA, buttons: [], productIds: [] },
+    faq: { items: [] },
   });
-  
+
   // UI state
   const [isLoading, setIsLoading] = useState(false);
   const [isGeneratingSEO, setIsGeneratingSEO] = useState(false);
@@ -150,7 +153,6 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
   const [aiNotes, setAiNotes] = useState('');
   const [feedback, setFeedback] = useState({ type: '', message: '' });
   const [showSEOSection, setShowSEOSection] = useState(false);
-  // TODO: ADD FAQ state when needed in the future
   const [seoScores, setSeoScores] = useState({
     overall: 0,
     keyword: 0,
@@ -307,13 +309,10 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
           longtailKeywords: normalizeKeywordsList(seoData.longtailKeywords),
           callToAction: seoData.callToAction || '',
           // ogImageDescription is text, not an image URL: keep the admin's image
-          socialImage: prev.socialImage
+          socialImage: prev.socialImage,
+          // Proposed FAQ fills an empty section only; never overwrite edited items
+          faq: prev.faq.items.length || !seoData.faq?.items?.length ? prev.faq : seoData.faq,
         }));
-
-        // שמירת FAQ שנוצר
-        if (seoData.faqSection) {
-          // TODO: ADD FAQ handling when needed
-        }
 
         setShowSEOSection(true);
         setFeedback({
@@ -402,6 +401,7 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
             return '';
           })(),
           callToAction: post.callToAction || '',
+          faq: post.faq?.items?.length ? post.faq : formData.faq,
         };
 
         const { scores } = analyzePost(nextFormData);
@@ -458,6 +458,7 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
       category: '',
       categoryId: '',
       postCta: { ...DEFAULT_POST_CTA, buttons: [], productIds: [] },
+      faq: { items: [] },
     });
   };
 
@@ -891,6 +892,19 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
                 <FieldError id="post-content-error">{fieldErrors.content}</FieldError>
               </div>
 
+              {/* FAQ: shown open at the end of the post + FAQPage JSON-LD */}
+              <div className={styles.metadataSection}>
+                <p className={styles.metadataSectionTitle}>שאלות נפוצות</p>
+                <p className={styles.fieldHintCompact}>
+                  2–6 שאלות שקוראים שואלים על הנושא, עם תשובה קצרה וישירה. מוצגות בסוף הפוסט.
+                </p>
+                <FaqEditor
+                  idPrefix="post-faq"
+                  items={formData.faq.items}
+                  onChange={(items) => setFormData((prev) => ({ ...prev, faq: { items } }))}
+                />
+              </div>
+
               <PostCtaEditor
                 value={formData.postCta}
                 onChange={(postCta) =>
@@ -993,8 +1007,6 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
                   ) : null}
                 </div>
               </div>
-
-                             {/* TODO: ADD FAQ display section when needed in the future */}
 
               <p className={styles.toolbarHint}>
                 שמירה ופרסום מתבצעות מהסרגל העליון. ניתן גם לשנות סטטוס בלשונית &quot;פרסום&quot; בצד.

@@ -3,17 +3,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-    ArrowDown,
-    ArrowUp,
     ChevronDown,
     ChevronsDownUp,
     ChevronsUpDown,
     ExternalLink,
     Loader2,
-    Plus,
-    Trash2,
 } from 'lucide-react';
 import AdminImageField from '@/Components/AdminImageField';
+import FaqEditor from '@/Components/FaqEditor';
+import { AddButton, Field, ItemCard, SelectField, moveInList } from './parts';
 import formStyles from '@/app/admin/formShared.module.scss';
 import {
     PACKAGE_COLORS,
@@ -63,125 +61,6 @@ function mergeContent(content) {
 
 function countLabel(count, noun) {
     return count ? `${count} ${noun}` : HIDDEN;
-}
-
-function Field({ id, label, value, onChange, multiline = false, wide = multiline, dir, placeholder, type = 'text' }) {
-    return (
-        <div className={`${formStyles.formGroup} ${wide ? styles.wide : ''}`}>
-            <label htmlFor={id}>{label}</label>
-            {multiline ? (
-                <textarea
-                    id={id}
-                    className={styles.textarea}
-                    value={value ?? ''}
-                    dir={dir}
-                    placeholder={placeholder}
-                    onChange={(event) => onChange(event.target.value)}
-                />
-            ) : (
-                <input
-                    id={id}
-                    type={type}
-                    value={value ?? ''}
-                    dir={dir}
-                    placeholder={placeholder}
-                    onChange={(event) => onChange(event.target.value)}
-                />
-            )}
-        </div>
-    );
-}
-
-function SelectField({ id, label, value, options, onChange }) {
-    return (
-        <div className={formStyles.formGroup}>
-            <label htmlFor={id}>{label}</label>
-            <select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
-                {options.map(([optionValue, optionLabel]) => (
-                    <option key={optionValue} value={optionValue}>{optionLabel}</option>
-                ))}
-            </select>
-        </div>
-    );
-}
-
-function Section({ id, title, summary, open, onToggle, children }) {
-    const bodyId = `landing-section-${id}`;
-    return (
-        <section className={`${styles.section} ${open ? styles.sectionOpen : ''}`}>
-            <h2 className={styles.sectionHeading}>
-                <button
-                    type="button"
-                    className={styles.sectionToggle}
-                    aria-expanded={open}
-                    aria-controls={bodyId}
-                    onClick={onToggle}
-                >
-                    <ChevronDown className={styles.chevron} size={20} aria-hidden />
-                    <span className={styles.sectionTitle}>{title}</span>
-                    {summary ? <span className={styles.sectionSummary}>{summary}</span> : null}
-                </button>
-            </h2>
-            <div id={bodyId} className={styles.sectionBody} hidden={!open}>
-                {children}
-            </div>
-        </section>
-    );
-}
-
-function ItemCard({ label, index, count, onMove, onRemove, children }) {
-    return (
-        <div className={styles.card}>
-            <div className={styles.cardHead}>
-                <span className={styles.cardTitle}>
-                    <span className={styles.cardIndex}>{index + 1}</span>
-                    <span className={styles.cardLabel}>{label}</span>
-                </span>
-                <div className={styles.cardActions}>
-                    {onMove ? (
-                        <>
-                            <button
-                                type="button"
-                                className={styles.iconButton}
-                                onClick={() => onMove(-1)}
-                                disabled={index === 0}
-                                aria-label={`העברת פריט ${index + 1} למעלה`}
-                            >
-                                <ArrowUp size={16} aria-hidden />
-                            </button>
-                            <button
-                                type="button"
-                                className={styles.iconButton}
-                                onClick={() => onMove(1)}
-                                disabled={index === count - 1}
-                                aria-label={`העברת פריט ${index + 1} למטה`}
-                            >
-                                <ArrowDown size={16} aria-hidden />
-                            </button>
-                        </>
-                    ) : null}
-                    <button
-                        type="button"
-                        className={`${styles.iconButton} ${styles.danger}`}
-                        onClick={onRemove}
-                        aria-label={`הסרת פריט ${index + 1}`}
-                    >
-                        <Trash2 size={16} aria-hidden />
-                    </button>
-                </div>
-            </div>
-            <div className={styles.fields}>{children}</div>
-        </div>
-    );
-}
-
-function AddButton({ label, onClick }) {
-    return (
-        <button type="button" className={styles.addButton} onClick={onClick}>
-            <Plus size={16} aria-hidden />
-            <span>{label}</span>
-        </button>
-    );
 }
 
 export default function LandingPageForm({ initial = null }) {
@@ -255,13 +134,7 @@ export default function LandingPageForm({ initial = null }) {
         list.filter((_, itemIndex) => itemIndex !== index)
     ));
 
-    const moveItem = (key, listKey, index, step) => setList(key, listKey, (list) => {
-        const target = index + step;
-        if (target < 0 || target >= list.length) return list;
-        const next = [...list];
-        [next[index], next[target]] = [next[target], next[index]];
-        return next;
-    });
+    const moveItem = (key, listKey, index, step) => setList(key, listKey, (list) => moveInList(list, index, step));
 
     const addItem = (key, listKey, item) => setList(key, listKey, (list) => [...list, item]);
 
@@ -701,61 +574,7 @@ export default function LandingPageForm({ initial = null }) {
                     <Field id="faq-title" label="כותרת" value={faq.title} onChange={(value) => patchSection('faq', { title: value })} />
                     <Field id="faq-description" label="תיאור" value={faq.description} onChange={(value) => patchSection('faq', { description: value })} />
                 </div>
-                <div className={styles.stack}>
-                    {faq.items.map((item, index) => (
-                        <ItemCard
-                            key={`faq-${index}`}
-                            label={item.question || 'שאלה חדשה'}
-                            index={index}
-                            count={faq.items.length}
-                            onMove={(step) => moveItem('faq', 'items', index, step)}
-                            onRemove={() => removeItem('faq', 'items', index)}
-                        >
-                            <Field id={`faq-question-${index}`} label="שאלה" value={item.question} wide onChange={(value) => patchItem('faq', 'items', index, { question: value })} />
-                            {(item.blocks || []).map((block, blockIndex) => {
-                                const updateBlock = (nextBlock) => patchItem('faq', 'items', index, (entry) => ({
-                                    ...entry,
-                                    blocks: entry.blocks.map((entryBlock, lineIndex) => (lineIndex === blockIndex ? nextBlock : entryBlock)),
-                                }));
-                                return (
-                                    <div key={`faq-block-${index}-${blockIndex}`} className={`${styles.answerBlock} ${styles.wide}`}>
-                                        <Field
-                                            id={`faq-block-${index}-${blockIndex}`}
-                                            label={block.type === 'list' ? 'רשימה, פריט בכל שורה' : 'פסקת תשובה'}
-                                            value={block.type === 'list' ? (block.items || []).join('\n') : block.text || ''}
-                                            multiline
-                                            onChange={(value) => updateBlock(block.type === 'list'
-                                                ? { type: 'list', items: value.split('\n') }
-                                                : { type: 'paragraph', text: value })}
-                                        />
-                                        <button
-                                            type="button"
-                                            className={`${styles.iconButton} ${styles.danger}`}
-                                            onClick={() => patchItem('faq', 'items', index, (entry) => ({
-                                                ...entry,
-                                                blocks: entry.blocks.filter((_, lineIndex) => lineIndex !== blockIndex),
-                                            }))}
-                                            aria-label={`הסרת חלק ${blockIndex + 1} מהתשובה לשאלה ${index + 1}`}
-                                        >
-                                            <Trash2 size={16} aria-hidden />
-                                        </button>
-                                    </div>
-                                );
-                            })}
-                            <div className={`${styles.rowActions} ${styles.wide}`}>
-                                <AddButton
-                                    label="פסקה לתשובה"
-                                    onClick={() => patchItem('faq', 'items', index, (entry) => ({ ...entry, blocks: [...(entry.blocks || []), { type: 'paragraph', text: '' }] }))}
-                                />
-                                <AddButton
-                                    label="רשימה לתשובה"
-                                    onClick={() => patchItem('faq', 'items', index, (entry) => ({ ...entry, blocks: [...(entry.blocks || []), { type: 'list', items: [''] }] }))}
-                                />
-                            </div>
-                        </ItemCard>
-                    ))}
-                </div>
-                <AddButton label="הוספת שאלה" onClick={() => addItem('faq', 'items', { question: '', blocks: [{ type: 'paragraph', text: '' }] })} />
+                <FaqEditor items={faq.items} onChange={(items) => patchSection('faq', { items })} />
             </Section>
 
             <Section

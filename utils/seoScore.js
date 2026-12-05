@@ -1,8 +1,9 @@
 // Pure client-side SEO/AIO scoring for blog posts (Hebrew-aware).
 // Returns the exact state shapes consumed by Components/AddPostForm:
-//   { analysis, scores: { overall, keyword, content, metadata, ux }, recommendations }
+//   { analysis, scores: { overall, keyword, content, metadata, ux, aio }, recommendations }
 
 import { cleanMetaText } from '@/utils/metaText';
+import { normalizeFaqItems } from '@/utils/faq';
 
 export const SEO_GUIDELINES = {
   title: { min: 30, max: 70, optimal: 55 },
@@ -136,7 +137,9 @@ export function analyzePost(formData) {
     slug = '',
     image = '',
     socialImage = '',
+    faq = null,
   } = formData;
+  const faqCount = normalizeFaqItems(faq?.items).length;
 
   const plainText = stripHtml(content);
   const totalWords = wordCount(plainText);
@@ -217,11 +220,18 @@ export function analyzePost(formData) {
 
   const headingTexts = (content.match(/<h[23][^>]*>[\s\S]*?<\/h[23]>/g) || []).map(stripHtml);
   const questionHeadingCount = headingTexts.filter((t) => t.includes('?')).length;
-  const questionHeadings = totalHeadings === 0
-    ? { status: 'neutral', message: 'אין כותרות משנה לבדיקה' }
-    : questionHeadingCount > 0
-      ? { status: 'good', message: `${questionHeadingCount} כותרות בניסוח שאלה — מצוין למנועי AI ולמקטעים מומלצים` }
-      : { status: 'warning', message: 'נסחי לפחות כותרת משנה אחת כשאלה, ומיד אחריה תשובה קצרה' };
+  // A FAQ section (≥ 2 items) is question-answer structure too
+  const hasQuestions = questionHeadingCount > 0 || faqCount >= 2;
+  const questionHeadings = hasQuestions
+    ? {
+        status: 'good',
+        message: faqCount >= 2
+          ? `${faqCount} שאלות נפוצות${questionHeadingCount ? ` ו-${questionHeadingCount} כותרות בניסוח שאלה` : ''} — מצוין למנועי AI`
+          : `${questionHeadingCount} כותרות בניסוח שאלה — מצוין למנועי AI ולמקטעים מומלצים`,
+      }
+    : totalHeadings === 0
+      ? { status: 'warning', message: 'הוסיפי שאלות נפוצות, או כותרת משנה בניסוח שאלה' }
+      : { status: 'warning', message: 'נסחי כותרת משנה כשאלה, או הוסיפי שאלות נפוצות' };
 
   // ---- AIO: direct answer + scannability -----------------------------------
   const fpWords = wordCount(firstParagraph);
@@ -364,7 +374,7 @@ export function analyzePost(formData) {
   if (directAnswerOk) aioScore += 25;
   if (numberFacts >= factsMin) aioScore += 20;
   else if (numberFacts > 0) aioScore += 10;
-  if (questionHeadingCount > 0) aioScore += 15;
+  if (hasQuestions) aioScore += 15;
   if (hasList) aioScore += 15;
   if (hasSource) aioScore += 15;
   if (hasQuote) aioScore += 10;
@@ -407,7 +417,7 @@ export function analyzePost(formData) {
     { failed: !ogImage || (Boolean(socialImage) && !isImageUrl(socialImage)), status: socialImageStatus.status, message: socialImageStatus.message, points: 20, area: 'metadata' },
     { failed: fpWords > 0 && !directAnswerOk, status: 'warning', message: directAnswer.message, points: 25, area: 'aio' },
     { failed: plainText && numberFacts < factsMin, status: 'warning', message: specifics.message, points: 20, area: 'aio' },
-    { failed: totalHeadings > 0 && questionHeadingCount === 0, status: 'warning', message: questionHeadings.message, points: 15, area: 'aio' },
+    { failed: Boolean(plainText) && !hasQuestions, status: 'warning', message: questionHeadings.message, points: 15, area: 'aio' },
     { failed: plainText && !hasSource, status: 'warning', message: 'הוסיפי קישור למקור חיצוני אמין — מנועי AI מעדיפים תוכן עם מקורות', points: 15, area: 'aio' },
     { failed: plainText && !hasQuote, status: 'info', message: quotation.message, points: 10, area: 'aio' },
     { failed: h1Count > 0, status: 'bad', message: h1InContent.message, points: 10, area: 'content' },

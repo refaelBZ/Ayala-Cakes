@@ -186,11 +186,22 @@ Shown in its own sidebar group ("מנועי AI (AIO)") and scored as the `aio` s
 |-------|----------------|--------|
 | **Direct answer** | First paragraph: 40–120 words AND (no keyword set OR keyword present) | Bing: short answers that make sense out of context |
 | **Numeric facts** | ≥ 3 numbers in plain text (quantities, times, temperatures, prices) | GEO paper: statistics addition; Bing: anchor claims in specifics |
-| **Question headings** | Any H2/H3 contains `?` | Bing: direct questions with short answers |
+| **Questions** | Any H2/H3 contains `?`, OR the post has ≥ 2 complete FAQ items (`formData.faq`) | Bing: direct questions with short answers |
 | **Lists / tables** | `<ul>`, `<ol>` or `<table>` | Bing: lists and comparison tables |
 | **External source** | ≥ 1 external link | GEO paper: cite sources |
 | **Quotation** | `<blockquote>`, or curly-quoted text (`“…”`, `«…»`) of ≥ 3 words. Straight quotes are ignored (Hebrew acronyms like צה"ל) | GEO paper: quotation addition (strongest single method) |
 | Em dashes | Info only: more than max(2, words/150) `—` | Bing: avoid overused em dashes |
+
+### FAQ section (spec: `docs/specs/blog-faq.md`)
+
+| Concern | Location |
+|---------|----------|
+| Item shape, normalize, `FAQPage` builder | `utils/faq.js` |
+| Display (`open` in blog, `collapsed` in landing pages) | `Components/FaqSection` |
+| Editor (blog + landing pages) | `Components/FaqEditor` (parts from `Components/LandingPageForm/parts.jsx`) |
+| Stored on post | `postModel.faq.items`; empty drafts dropped on write (`server/functions/postWrite.js`) |
+| JSON-LD | `app/blog/[slug]/page.jsx`, `Components/LandingPageView` |
+| AI proposal | `generatePostSEO` returns `faq.items`; rules in `getPostFaqRulesBlock()` (answers only from post content). Fills the editor only when it is empty |
 
 **What the sources say not to do** (and the score therefore does not reward): optimal word count, keyword density targets, splitting content into tiny chunks (Google), llms.txt (Google: not needed; no major engine states it uses it).
 

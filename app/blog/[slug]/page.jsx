@@ -8,6 +8,7 @@ import { serializeData } from '@/utils/serialization';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { buildBlogPostingSchema, isArticleStructuredData } from '@/utils/blogPostingSchema';
 import { jsonLd } from '@/utils/siteUrl';
+import { buildFaqPageSchema } from '@/utils/faq';
 import { cleanMetaText } from '@/utils/metaText';
 import { getPostSeoTitle, getPostSocialImage } from '@/utils/seoScore';
 
@@ -72,7 +73,10 @@ export default async function BlogPostPage({ params }) {
 
   const ctaProducts = serializeData(await getPostCtaProducts(post));
   const blogPosting = buildBlogPostingSchema(post);
+  const faqSchema = buildFaqPageSchema(post.faq?.items);
+  // Legacy per-post markup: skip it when it is an article, or a FAQPage we now build
   const extraStructuredData = isArticleStructuredData(post.structuredData)
+    || (faqSchema && post.structuredData?.['@type'] === 'FAQPage')
     ? null
     : post.structuredData;
 
@@ -87,6 +91,15 @@ export default async function BlogPostPage({ params }) {
           type="application/ld+json"
           dangerouslySetInnerHTML={{
             __html: jsonLd(blogPosting),
+          }}
+        />
+      ) : null}
+
+      {faqSchema ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: jsonLd(faqSchema),
           }}
         />
       ) : null}

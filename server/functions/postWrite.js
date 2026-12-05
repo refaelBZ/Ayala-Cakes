@@ -5,6 +5,7 @@ import {
   slugFromTitle,
   validateSlug,
 } from '@/utils/adminContentRules';
+import { normalizeFaqItems } from '@/utils/faq';
 
 export function applyPostWrite(data, { isCreate }) {
   const fields = {};
@@ -23,6 +24,11 @@ export function applyPostWrite(data, { isCreate }) {
 
   if (hasEmbeddedDataImage(data.content)) {
     fields.content = EMBEDDED_IMAGE_ERROR;
+  }
+
+  // Store only complete FAQ items (question + answer); drop empty drafts
+  if (data.faq !== undefined) {
+    data.faq = { items: normalizeFaqItems(data.faq?.items) };
   }
 
   return fields;

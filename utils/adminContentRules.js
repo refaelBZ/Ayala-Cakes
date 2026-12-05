@@ -57,6 +57,7 @@ export const POST_CONTENT_KEYS = [
   'categoryId',
   'postCta',
   'publishDate',
+  'faq',
 ];
 
 function lowerEnglish(value) {

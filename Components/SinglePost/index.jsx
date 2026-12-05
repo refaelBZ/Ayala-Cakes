@@ -3,6 +3,8 @@ import styles from './style.module.scss';
 import Image from 'next/image';
 import PostViewTracker from '@/Components/PostViewTracker';
 import PostCtaBlock from '@/Components/PostCtaBlock';
+import FaqSection from '@/Components/FaqSection';
+import { FAQ_TITLE } from '@/utils/faq';
 import { sanitizeBlogHtml } from '@/utils/sanitizeHtml';
 import { formatBlogDate } from '@/utils/formatBlogDate';
 import { getPostDisplayDate } from '@/utils/postPublishDate';
@@ -33,6 +35,7 @@ export default function SinglePost({ post, ctaProducts = [] }) {
         />
       )}
       <div className={styles.content} dangerouslySetInnerHTML={{ __html: safeContent }}></div>
+      <FaqSection title={FAQ_TITLE} items={post.faq?.items} variant="open" />
       <PostCtaBlock cta={post.postCta} products={ctaProducts} hideAdminActions />
     </div>
   );

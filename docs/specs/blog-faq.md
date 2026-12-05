@@ -1,6 +1,6 @@
-# Spec (draft): FAQ section in blog posts
+# Spec: FAQ section in blog posts
 
-**Status:** draft, waiting for owner approval. No code yet.
+**Status:** approved 2026-12-05.
 
 ## Why
 
@@ -42,14 +42,11 @@ A post with ≥ 2 FAQ items passes "question headings" in the AIO sub-score.
 - Editor: extract the FAQ item editor from `LandingPageForm` into a shared component, used by both forms.
 - Display: extract the FAQ block from `WorkshopLanding` into a shared component.
 
-## Open questions
+## Decisions (owner, 2026-12-05)
 
-1. **Accordion or open?** Landing pages show FAQ in `<details>` (closed accordion).
-   Bing advises against hiding answers in expandable menus. Options:
-   a. Blog: always open (H3 + answer); landing pages stay as they are.
-   b. One shared component with an `open`/`collapsed` variant.
-   c. Change landing pages to open too.
-2. **Landing pages JSON-LD:** add `FAQPage` to landing pages too, in the same work?
-3. **AI generation:** Gemini does not return FAQ today (the `faqSection` handling is an
-   unfinished TODO). Add FAQ to the full-post and SEO-fields prompts?
-4. **Products:** `AddProductForm` has the same FAQ TODO. Out of scope for now?
+1. **One shared FAQ component with two variants:** `open` (blog: H3 + visible answer)
+   and `collapsed` (landing pages: `<details>` accordion, as today).
+2. **`FAQPage` JSON-LD on landing pages too**, from one shared schema builder.
+3. **Gemini proposes FAQ items** for the admin to edit. Answers come only from the
+   post content: no prices, hours or facts that are not in the post.
+4. **Products:** out of scope for now.
