@@ -5,7 +5,8 @@ export default function robots() {
     rules: {
       userAgent: '*',
       allow: '/',
-      disallow: ['/admin', '/login', '/user/settings', '/UniquePost'],
+      // /login and /UniquePost stay crawlable so Google sees their noindex / 308.
+      disallow: ['/admin'],
     },
     sitemap: toAbsoluteSiteUrl('/sitemap.xml'),
   };
