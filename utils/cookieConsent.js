@@ -30,3 +30,17 @@ export function setCookieConsent(value) {
 export function hasAnalyticsConsent() {
   return getCookieConsent() === 'accepted';
 }
+
+/** Delete Google Analytics cookies (_ga, _ga_<ID>) on this host and its parent domain. */
+export function clearAnalyticsCookies() {
+  if (typeof document === 'undefined') return;
+  const host = window.location.hostname;
+  const domains = ['', host, `.${host.replace(/^www\./, '')}`];
+  for (const pair of document.cookie.split(';')) {
+    const name = pair.split('=')[0].trim();
+    if (name !== '_ga' && !name.startsWith('_ga_')) continue;
+    for (const domain of domains) {
+      document.cookie = `${name}=; Max-Age=0; path=/${domain ? `; domain=${domain}` : ''}`;
+    }
+  }
+}

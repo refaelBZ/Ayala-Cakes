@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
+  COOKIE_CONSENT_EVENT,
   getCookieConsent,
   setCookieConsent,
 } from '@/utils/cookieConsent';
@@ -15,6 +16,10 @@ export default function CookieConsent() {
     if (getCookieConsent() == null) {
       setVisible(true);
     }
+    // A choice made elsewhere (cookie settings on the privacy page) closes the banner.
+    const onChange = () => setVisible(false);
+    window.addEventListener(COOKIE_CONSENT_EVENT, onChange);
+    return () => window.removeEventListener(COOKIE_CONSENT_EVENT, onChange);
   }, []);
 
   const choose = (value) => {
@@ -38,8 +43,8 @@ export default function CookieConsent() {
           </p>
           <p id="cookie-consent-desc" className={styles.text}>
             אנחנו משתמשים בעוגיות חיוניות להתחברות לניהול האתר, ובעוגיות אנליטיקה
-            אופציונליות לספירת צפיות במוצרים ובפוסטים. אפשר לאשר או לסרב — פרטים
-            נוספים ב
+            אופציונליות (כולל Google Analytics) לספירת ביקורים וצפיות. אפשר לאשר או
+            לסרב, ולשנות את הבחירה בכל עת ב
             <Link href="/privacy">מדיניות הפרטיות</Link>.
           </p>
         </div>
