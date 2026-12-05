@@ -24,6 +24,9 @@ import styles from './style.module.scss';
 import PostCtaEditor from '@/Components/PostCtaBlock/PostCtaEditor';
 import { DEFAULT_POST_CTA, mapPostCtaFromPost, normalizePostCtaForDb } from '@/utils/postCta';
 import { analyzePost } from '@/utils/seoScore';
+
+// Analysis keys shown in the "מנועי AI (AIO)" group, in display order
+const AIO_CHECKS = ['directAnswer', 'specifics', 'questionHeadings', 'lists', 'externalLinks', 'quotation', 'emDashes'];
 import { normalizeKeywordsList } from '@/utils/keywords';
 import {
   formatPublishDateInput,
@@ -153,7 +156,8 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
     keyword: 0,
     content: 0,
     metadata: 0,
-    ux: 0
+    ux: 0,
+    aio: 0
   });
   const [seoRecommendations, setSeoRecommendations] = useState([]);
   const [expandedSections, setExpandedSections] = useState({
@@ -183,6 +187,9 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
     questionHeadings: { status: 'pending', message: '' },
     directAnswer: { status: 'pending', message: '' },
     lists: { status: 'pending', message: '' },
+    specifics: { status: 'pending', message: '' },
+    quotation: { status: 'pending', message: '' },
+    emDashes: { status: 'pending', message: '' },
     images: { status: 'pending', message: '' },
     imageAlt: { status: 'pending', message: '' },
     links: { status: 'pending', message: '' },
@@ -1369,41 +1376,13 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
                       </div>
                     )}
                     
-                    {/* Direct answer (AIO) */}
-                    {seoAnalysis.directAnswer && (
-                      <div className={styles.analysisItem}>
-                        <SeoStatusIndicator {...seoAnalysis.directAnswer} />
-                      </div>
-                    )}
-                    
-                    {/* Lists (AIO scannability) */}
-                    {seoAnalysis.lists && (
-                      <div className={styles.analysisItem}>
-                        <SeoStatusIndicator {...seoAnalysis.lists} />
-                      </div>
-                    )}
-                    
-                    {/* Question headings (AIO) */}
-                    {seoAnalysis.questionHeadings && (
-                      <div className={styles.analysisItem}>
-                        <SeoStatusIndicator {...seoAnalysis.questionHeadings} />
-                      </div>
-                    )}
-                    
                     {/* Internal links */}
                     {seoAnalysis.internalLinks && (
                       <div className={styles.analysisItem}>
                         <SeoStatusIndicator {...seoAnalysis.internalLinks} />
                       </div>
                     )}
-                    
-                    {/* External links */}
-                    {seoAnalysis.externalLinks && (
-                      <div className={styles.analysisItem}>
-                        <SeoStatusIndicator {...seoAnalysis.externalLinks} />
-                      </div>
-                    )}
-                    
+
                     {/* Sentence length */}
                     {seoAnalysis.sentenceLength && (
                       <div className={styles.analysisItem}>
@@ -1419,6 +1398,16 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
                     )}
                   </div>
                   
+                  {/* AIO: answer engines (ChatGPT, Perplexity, Gemini, AI Overviews) */}
+                  <div className={styles.analysisGroup}>
+                    <h4 className={styles.analysisGroupTitle}>מנועי AI (AIO)</h4>
+                    {AIO_CHECKS.filter((key) => seoAnalysis[key]).map((key) => (
+                      <div key={key} className={styles.analysisItem}>
+                        <SeoStatusIndicator {...seoAnalysis[key]} />
+                      </div>
+                    ))}
+                  </div>
+
                   {/* Media Optimization */}
                   <div className={styles.analysisGroup}>
                     <h4 className={styles.analysisGroupTitle}>מדיה</h4>
@@ -1483,6 +1472,13 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
                       <span>חוויית משתמש:</span>
                       <div className={`${styles.subScoreValue} ${getScoreColor(seoScores.ux)}`}>
                         {seoScores.ux}/100
+                      </div>
+                    </div>
+
+                    <div className={styles.subScoreItem}>
+                      <span>מנועי AI:</span>
+                      <div className={`${styles.subScoreValue} ${getScoreColor(seoScores.aio)}`}>
+                        {seoScores.aio}/100
                       </div>
                     </div>
                   </div>
