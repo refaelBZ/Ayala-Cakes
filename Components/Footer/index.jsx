@@ -19,7 +19,9 @@ export default function Footer() {
     { name: "בית", path: "/" },
     { name: "אודות", path: "/about" },
     { name: "חנות", path: "/shop" },
-            { name: "בלוג", path: "/blog" },
+    { name: "בלוג", path: "/blog" },
+    { name: "סדנת בנטו", path: "/bento-workshop" },
+    { name: "סדנת ציור על עוגות", path: "/paint-cake-workshop" },
     { name: "מועדפים", path: "/favorites" }
   ];
 
@@ -37,7 +39,7 @@ export default function Footer() {
           <h3 className={styles.title}>ניווט כללי</h3>
           <div className={styles.linkWrapper}>
             <div className={styles.linkColumn}>
-              {links.slice(0, 3).map((item, index) => (
+              {links.slice(0, 4).map((item, index) => (
                 <Link
                   key={index}
                   href={item.path}
@@ -50,7 +52,7 @@ export default function Footer() {
               ))}
             </div>
             <div className={styles.linkColumn}>
-              {links.slice(3).map((item, index) => (
+              {links.slice(4).map((item, index) => (
                 <Link
                   key={index}
                   href={item.path}

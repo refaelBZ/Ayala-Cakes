@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import styles from './style.module.scss';
+import { SLUG_CHANGE_WARNING } from '@/utils/adminContentRules';
 
 export function FieldHelp({ text, label = 'הסבר על השדה' }) {
   const tipId = useId();
@@ -76,7 +77,7 @@ export function FieldWarning({ id, children }) {
   );
 }
 
-export function SlugChangeDialog({ onCancel, onConfirm }) {
+export function SlugChangeDialog({ onCancel, onConfirm, description = SLUG_CHANGE_WARNING }) {
   const cancelRef = useRef(null);
 
   useEffect(() => {
@@ -93,9 +94,7 @@ export function SlugChangeDialog({ onCancel, onConfirm }) {
         aria-describedby="slug-change-desc"
       >
         <h2 id="slug-change-title">שינוי כתובת שפורסמה</h2>
-        <p id="slug-change-desc">
-          הכתובת הזו כבר פורסמה. שינוי שלה ישבור קישורים קיימים, ולא תיווצר הפניה אוטומטית.
-        </p>
+        <p id="slug-change-desc">{description}</p>
         <div className={styles.dialogActions}>
           <button ref={cancelRef} type="button" className={styles.dialogCancel} onClick={onCancel}>
             השאירו את הכתובת

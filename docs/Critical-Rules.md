@@ -141,10 +141,9 @@ Inject via:
 - Sitemap lives at `app/sitemap.js` (dynamic). **Do not** add `next-sitemap` or a static `public/sitemap.xml` that shadows it.
 
 ### robots.txt (`app/robots.js`)
+Only `/admin` is blocked. Do not block a URL whose `noindex` or redirect Google must see: `/login` is `noindex` (metadata in `app/login/layout.js`), and `/UniquePost` redirects with 308.
 ```
 Disallow: /admin
-Disallow: /login
-Disallow: /UniquePost
 Sitemap: https://ayacakes.biz/sitemap.xml
 ```
 
@@ -157,7 +156,9 @@ Static entries MUST include: `/`, `/about`, `/shop`, `/blog`, `/bento-workshop`,
 - Structured data gives LLMs machine-readable business and product facts.
 
 ### Legacy routes
-- `/UniquePost/[id]` exists only for slug-less post redirects. Blocked in `robots.txt`. Prefer `/blog/[slug]` for all new posts.
+- `/UniquePost/[id]` exists only for legacy post redirects: 308 to `/blog/<slug>`, 404 for an invalid or unknown id. Not blocked in `robots.txt`. Prefer `/blog/[slug]` for all new posts.
+- Renamed post slugs: the old slug is kept in `previousSlugs` and `/blog/<old>` redirects (308) to the current slug, like landing pages.
+- Capitalized legacy paths (`/Blog`, ...) redirect to lowercase in `app/[slug]/page.jsx`, not in `next.config.mjs` (risk of a case-insensitive loop).
 
 ---
 

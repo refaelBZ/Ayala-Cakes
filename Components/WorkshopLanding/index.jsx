@@ -6,6 +6,7 @@ import { FaComments } from 'react-icons/fa';
 import WorkshopOption from '@/Components/WorkshopOption';
 import InfiniteMarqueeGallery from '@/Components/InfiniteMarqueeGallery';
 import BentoBenefitsGrid from '@/Components/BentoBenefitsGrid';
+import FaqSection from '@/Components/FaqSection';
 import styles from './style.module.scss';
 
 // Testimonial bubble styles: mom, girl, guest
@@ -220,39 +221,12 @@ const WorkshopLanding = ({ content }) => {
             )}
 
             {/* FAQ */}
-            {faq?.items?.length > 0 && (
-                <section className={styles.faq}>
-                    {(faq.title || faq.description) && (
-                        <div className={styles.sectionHeader}>
-                            {faq.title && <h2>{faq.title}</h2>}
-                            {faq.description && <p>{faq.description}</p>}
-                        </div>
-                    )}
-                    <div className={styles.faqContainer}>
-                        {faq.items.map((item) => (
-                            <details key={item.question} className={styles.faqItem}>
-                                <summary>
-                                    <span className={styles.question}>{item.question}</span>
-                                    <span className={styles.icon}>▼</span>
-                                </summary>
-                                <div className={styles.answer}>
-                                    {(item.blocks || []).map((block) =>
-                                        block.type === 'list' ? (
-                                            <ul key={block.items?.[0] || 'list'}>
-                                                {(block.items || []).map((line) => (
-                                                    <li key={line}>{line}</li>
-                                                ))}
-                                            </ul>
-                                        ) : (
-                                            <p key={block.text}>{block.text}</p>
-                                        )
-                                    )}
-                                </div>
-                            </details>
-                        ))}
-                    </div>
-                </section>
-            )}
+            <FaqSection
+                title={faq?.title}
+                description={faq?.description}
+                items={faq?.items}
+                variant="collapsed"
+            />
 
             {/* Closing call to action */}
             {(finalCta?.title || finalCta?.text) && (

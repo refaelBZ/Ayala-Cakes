@@ -34,6 +34,15 @@ export const getOnePostBySlug = async (slug) => {
   return withCategoryFields(serializeData(post));
 };
 
+/** Public: current slug of the published post that used to live at `slug` */
+export const getRedirectSlugForPost = async (slug) => {
+  const post = await postModel
+    .findOne({ previousSlugs: slug, status: 'published' })
+    .select('slug')
+    .lean();
+  return post?.slug || '';
+};
+
 /** Admin: any non-deleted post */
 export const getOnePostAdmin = async (id) => {
   const post = await postModel

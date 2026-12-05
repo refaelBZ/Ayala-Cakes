@@ -1,0 +1,12 @@
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-block: 12px 24px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}

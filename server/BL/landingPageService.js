@@ -1,6 +1,8 @@
 import { landingPageModel } from '@/server/DL/Models/landingPageModel';
 import { connectToMongo } from '@/server/DL/connectToMongo';
 import { revalidatePublicContent } from '@/server/functions/revalidatePublicContent';
+import { releasePreviousSlug } from '@/server/functions/uniqueSlug';
+import { nextPreviousSlugs } from '@/utils/previousSlugs';
 import {
     LANDING_TEMPLATES,
     landingPublicPath,
@@ -32,25 +34,6 @@ async function slugTaken(slug, excludeId) {
         .select('_id')
         .lean();
     return existing ? 'הכתובת כבר בשימוש. בחרו כתובת אחרת.' : '';
-}
-
-async function releasePreviousSlug(slug, excludeId) {
-    await landingPageModel.updateMany(
-        {
-            previousSlugs: slug,
-            ...(excludeId ? { _id: { $ne: excludeId } } : {}),
-        },
-        { $pull: { previousSlugs: slug } }
-    );
-}
-
-function nextPreviousSlugs(existing, nextSlug) {
-    const previous = new Set(existing?.previousSlugs || []);
-    if (existing?.status === 'published' && existing.slug && existing.slug !== nextSlug) {
-        previous.add(existing.slug);
-    }
-    previous.delete(nextSlug);
-    return [...previous];
 }
 
 async function assertSlug(slug, excludeId) {
@@ -109,7 +92,7 @@ export async function createLandingPage(body) {
     const slugError = await assertSlug(slug);
     if (slugError) fields.slug = slugError;
     if (Object.keys(fields).length) return { ok: false, fields };
-    await releasePreviousSlug(slug);
+    await releasePreviousSlug(landingPageModel, slug);
 
     const page = await landingPageModel.create({
         title,
@@ -140,7 +123,7 @@ export async function updateLandingPage(id, body) {
         if (slugError) fields.slug = slugError;
     }
     if (Object.keys(fields).length) return { ok: false, fields };
-    await releasePreviousSlug(slug, existing._id);
+    await releasePreviousSlug(landingPageModel, slug, existing._id);
 
     const original = existing.toObject();
     existing.title = title;

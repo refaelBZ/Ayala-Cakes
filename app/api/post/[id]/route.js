@@ -9,7 +9,8 @@ import { serializeData } from "@/utils/serialization";
 import { preparePostWritePayload } from '@/utils/postWritePayload';
 import { contentChanged, POST_CONTENT_KEYS } from '@/utils/adminContentRules';
 import { applyPostWrite } from '@/server/functions/postWrite';
-import { duplicateSlugMessage, fieldsErrorResponse } from '@/server/functions/uniqueSlug';
+import { duplicateSlugMessage, fieldsErrorResponse, releasePreviousSlug } from '@/server/functions/uniqueSlug';
+import { nextPreviousSlugs } from '@/utils/previousSlugs';
 
 export async function GET(req, { params }) {
   const auth = await verifyAdminSession();
@@ -64,6 +65,9 @@ export async function PUT(req, { params }) {
     if (contentChanged(previous, data, POST_CONTENT_KEYS)) {
       data.updatedAt = new Date();
     }
+    // Redirect history is server-owned: keep the old published slug, ignore client values.
+    data.previousSlugs = nextPreviousSlugs(previous, data.slug || previous?.slug);
+    if (data.slug) await releasePreviousSlug(postModel, data.slug, id);
     const post = await postModel.findByIdAndUpdate(id, data, { new: true });
     revalidatePublicContent([
       '/blog',

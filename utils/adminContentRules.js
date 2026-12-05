@@ -9,6 +9,7 @@ export const HEADING_HELP = 'לסעיפים ראשיים השתמשו בכותר
 export const SEO_DESCRIPTION_HELP = 'סכמו את העמוד במשפט קצר ומדויק, על בסיס המידע הקיים.';
 export const EMBEDDED_IMAGE_ERROR = 'יש תמונה מוטמעת בתוכן. העלו אותה מחדש כקובץ — השמירה נעצרה והטקסט נשאר בעורך.';
 export const SLUG_CHANGE_WARNING = 'הכתובת הזו כבר פורסמה. שינוי שלה ישבור קישורים קיימים, ולא תיווצר הפניה אוטומטית.';
+export const POST_SLUG_CHANGE_NOTE = 'הכתובת הזו כבר פורסמה. הכתובת הישנה תפנה אוטומטית לחדשה, אבל עדיף לעדכן קישורים בתוך פוסטים אחרים.';
 
 const ROUTE_BREAKING = /[/?#\\]/;
 
@@ -56,6 +57,7 @@ export const POST_CONTENT_KEYS = [
   'categoryId',
   'postCta',
   'publishDate',
+  'faq',
 ];
 
 function lowerEnglish(value) {

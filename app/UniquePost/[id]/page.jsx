@@ -1,17 +1,25 @@
 import styles from './style.module.scss';
+import mongoose from 'mongoose';
 import { connectToMongo } from '@/server/DL/connectToMongo';
 import { getPost } from '@/server/BL/postService';
 import SinglePost from '@/Components/SinglePost';
-import { permanentRedirect } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
+
+// Legacy route: posts with a slug redirect (308) to /blog/<slug>; anything else is a 404.
+async function findLegacyPost(id) {
+  if (!mongoose.isValidObjectId(id)) return null;
+  await connectToMongo();
+  return getPost({ _id: id });
+}
 
 export async function generateMetadata({ params }) {
-  await connectToMongo();
-  const post = await getPost({ _id: params.id });
-  
+  const post = await findLegacyPost(params.id);
+
   if (!post) {
     return {
       title: 'פוסט לא נמצא',
-      description: 'הפוסט שחיפשת לא נמצא במערכת'
+      description: 'הפוסט שחיפשת לא נמצא במערכת',
+      robots: { index: false, follow: false },
     };
   }
 
@@ -19,7 +27,7 @@ export async function generateMetadata({ params }) {
   if (post.slug) {
     permanentRedirect(`/blog/${post.slug}`);
   }
-  
+
   return {
     title: post.seoTitle || post.title,
     description: post.metaDescription || post.summary,
@@ -31,19 +39,21 @@ export async function generateMetadata({ params }) {
       description: post.metaDescription || post.summary,
       images: post.socialImage ? [post.socialImage] : [],
     },
+    // A slug-less post has no canonical /blog address
+    robots: { index: false, follow: true },
   };
 }
 
 export default async function Page({ params }) {
-  await connectToMongo();
+  const post = await findLegacyPost(params.id);
 
-  const post = await getPost({ _id: params.id });
-  
+  if (!post) notFound();
+
   // אם יש slug, מפנה לכתובת החדשה
-  if (post && post.slug) {
+  if (post.slug) {
     permanentRedirect(`/blog/${post.slug}`);
   }
-  
+
   return (
     <div className={styles.postPage}>
       <SinglePost post={post} />

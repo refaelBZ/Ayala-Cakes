@@ -100,6 +100,19 @@
       flex-direction: row;
       gap: 20px;
     }
+
+    .workshops {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 20px;
+    }
+
+    .workshopLinks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+    }
   }
 
   .title {
@@ -181,6 +194,15 @@
       .products {
         flex-direction: column;
         gap: 20px;
+      }
+
+      .workshops {
+        align-items: center;
+        text-align: center;
+      }
+
+      .workshopLinks {
+        justify-content: center;
       }
     }
 

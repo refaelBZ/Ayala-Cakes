@@ -1,5 +1,6 @@
 import React from 'react';
 import StaticContentPage from '@/Components/StaticContentPage';
+import CookieSettings from '@/Components/CookieSettings';
 import { toAbsoluteSiteUrl } from '@/utils/siteUrl';
 
 export const metadata = {
@@ -31,7 +32,7 @@ const privacyPageSchema = {
   name: 'מדיניות פרטיות — Ayala Cakes',
   description: 'מדיניות הפרטיות של אתר Ayala Cakes.',
   url: toAbsoluteSiteUrl('/privacy'),
-  dateModified: '2026-07-26',
+  dateModified: '2026-12-05',
   isPartOf: {
     '@type': 'WebSite',
     name: 'Ayala Cakes',
@@ -43,8 +44,8 @@ export default function Privacy() {
   return (
     <StaticContentPage
       title="מדיניות פרטיות"
-      updated="תאריך עדכון אחרון: 26/07/2026"
-      updatedDateTime="2026-07-26"
+      updated="תאריך עדכון אחרון: 05/12/2026"
+      updatedDateTime="2026-12-05"
       jsonLd={privacyPageSchema}
     >
       <p>
@@ -96,9 +97,10 @@ export default function Privacy() {
 
       <h3>1.2 מידע שנאסף אוטומטית</h3>
       <p>
-        <strong>סטטיסטיקות שימוש</strong> – האתר סופר נתונים סטטיסטיים מצטברים על
-        צפיות במוצרים ובתכנים, לצורך שיפור חוויית המשתמש. מידע זה נאסף באופן אנונימי
-        ואינו מזהה אותך אישית.
+        <strong>סטטיסטיקות שימוש</strong> – בכפוף להסכמתך לעוגיות אנליטיקה, האתר סופר
+        נתונים סטטיסטיים מצטברים על צפיות במוצרים ובתכנים, ומשתמש ב‑Google Analytics
+        כמפורט להלן, לצורך שיפור האתר וחוויית המשתמש. איננו משתמשים במידע זה כדי לזהות
+        אותך אישית.
       </p>
       <p>
         <strong>כתובת IP</strong> – כתובת ה‑IP שלך נקלטת אוטומטית לצרכים טכניים של
@@ -107,9 +109,29 @@ export default function Privacy() {
       </p>
       <p>
         <strong>שימוש בעוגיות (Cookies)</strong> – האתר משתמש בעוגיות הכרחיות לתפעול
-        האתר, וכן בעוגיות אנליטיות לאיסוף נתונים סטטיסטיים אנונימיים. העוגיות אינן
-        אוספות מידע אישי מזהה. תוכל/י לשלוט בהגדרות העוגיות באמצעות הדפדפן שלך.
+        האתר (למשל התחברות לניהול), וכן, רק אם אישרת זאת, בעוגיות אנליטיקה.
       </p>
+      <p>
+        <strong>Google Analytics</strong> – אם אישרת עוגיות אנליטיקה, האתר משתמש בשירות
+        Google Analytics של Google LLC. השירות שומר את העוגיות <code>_ga</code> ו‑
+        <code>_ga_&lt;ID&gt;</code> למשך עד שנתיים, ומודד ביקורים, עמודים שנצפו, מקור
+        התנועה (למשל חיפוש או קישור) וסוג המכשיר והדפדפן. המידע מועבר ל‑Google ומעובד
+        אצלה, גם מחוץ לישראל. מידע נוסף ב
+        <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">
+          מדיניות הפרטיות של Google
+        </a>
+        . אפשר גם לחסום את Google Analytics בכל האתרים באמצעות{' '}
+        <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener noreferrer">
+          התוסף של Google לחסימת Google Analytics
+        </a>
+        .
+      </p>
+      <p>
+        <strong>שינוי הבחירה</strong> – אפשר לאשר או לסרב לעוגיות אנליטיקה בכל עת כאן.
+        סירוב מפסיק את Google Analytics ומוחק את העוגיות שלו מהדפדפן. אפשר גם לנהל עוגיות
+        בהגדרות הדפדפן.
+      </p>
+      <CookieSettings />
 
       <h2>2. מטרות השימוש במידע</h2>
       <p>המידע שנאסף משמש אותנו למטרות הבלעדיות הבאות:</p>
@@ -155,6 +177,10 @@ export default function Privacy() {
           <strong>ספקי שירות טכניים</strong> – המסייעים בהפעלת האתר (אירוח, שליחת
           דוא&quot;ל, אחסון תמונות). ספקים אלו מעבדים את המידע אך ורק לצורך הפעלת האתר
           ואינם רשאים להשתמש בו לכל מטרה אחרת.
+        </li>
+        <li>
+          <strong>Google Analytics</strong> – רק אם אישרת עוגיות אנליטיקה, נתוני שימוש
+          באתר מועברים ל‑Google לצורך מדידה סטטיסטית, כמפורט בסעיף 1.2.
         </li>
         <li>
           <strong>חובות חוקיות</strong> – במקרה שבו נדרש לעשות כן על פי דין, או לצורך

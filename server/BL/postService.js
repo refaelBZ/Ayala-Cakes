@@ -4,6 +4,7 @@ import {
   getOnePostBySlug,
   getOnePostAdmin,
   getOnePostBySlugAdmin,
+  getRedirectSlugForPost,
 } from "../DL/controllers/postController";
 
 export const getAllPosts = async () => getPosts();
@@ -17,6 +18,9 @@ export const getPost = (idOrQuery) => {
 
 /** Public published post by slug */
 export const getPostBySlug = (slug) => getOnePostBySlug(slug);
+
+/** Current slug for an old post slug, or '' */
+export const getPostRedirectSlug = (slug) => getRedirectSlugForPost(slug);
 
 /** Admin: draft/published (not deleted) */
 export const getPostAdmin = (idOrQuery) => {

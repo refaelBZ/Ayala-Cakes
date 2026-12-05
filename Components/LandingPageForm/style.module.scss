@@ -16,13 +16,14 @@
     background-color: var(--grayColor);
     text-align: right;
   }
+}
 
-  .fields .textarea {
-    height: auto;
-    min-height: 110px;
-    resize: vertical;
-    line-height: 1.6;
-  }
+// Not nested in .form: FaqEditor also renders these fields inside AddPostForm
+.fields .textarea {
+  height: auto;
+  min-height: 110px;
+  resize: vertical;
+  line-height: 1.6;
 }
 
 /* Sticky header with save */
