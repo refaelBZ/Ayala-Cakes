@@ -9,6 +9,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { buildBlogPostingSchema, isArticleStructuredData } from '@/utils/blogPostingSchema';
 import { jsonLd } from '@/utils/siteUrl';
 import { cleanMetaText } from '@/utils/metaText';
+import { getPostSeoTitle, getPostSocialImage } from '@/utils/seoScore';
 
 // ISR: revalidated hourly + on demand when a post is edited (see API routes)
 export const revalidate = 3600;
@@ -38,7 +39,7 @@ export async function generateMetadata({ params }) {
   const description = cleanMetaText(post.metaDescription) || cleanMetaText(post.summary);
 
   return {
-    title: seoTitle || `${postTitle} - בלוג הקונדיטוריה של אילה`,
+    title: getPostSeoTitle(post),
     description,
     keywords: post.focusKeyword ?
       [post.focusKeyword, ...(post.secondaryKeywords || []), ...(post.longtailKeywords || [])].join(', ')
@@ -46,7 +47,7 @@ export async function generateMetadata({ params }) {
     openGraph: {
       title: seoTitle || postTitle,
       description,
-      images: post.socialImage ? [post.socialImage] : (post.image ? [post.image] : []),
+      images: getPostSocialImage(post) ? [getPostSocialImage(post)] : [],
       type: 'article',
       url: `/blog/${params.slug}`,
       publishedTime: getPostDisplayDate(post),

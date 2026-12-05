@@ -2,6 +2,8 @@
 // Returns the exact state shapes consumed by Components/AddPostForm:
 //   { analysis, scores: { overall, keyword, content, metadata, ux }, recommendations }
 
+import { cleanMetaText } from '@/utils/metaText';
+
 export const SEO_GUIDELINES = {
   title: { min: 30, max: 70, optimal: 55 },
   seoTitle: { min: 30, max: 70, optimal: 55 },
@@ -27,8 +29,11 @@ export const SCORE_WEIGHTS = { keyword: 0.2, content: 0.25, metadata: 0.2, ux: 0
 // Scoring must measure this, not the on-page H1 title.
 export const BLOG_TITLE_SUFFIX = ' - בלוג הקונדיטוריה של אילה';
 
+// The <title> the page renders: whitespace collapsed, so the score measures the same text.
 export function getPostSeoTitle({ seoTitle = '', title = '' } = {}) {
-  return seoTitle || (title ? `${title}${BLOG_TITLE_SUFFIX}` : '');
+  const cleanSeoTitle = cleanMetaText(seoTitle);
+  const cleanTitle = cleanMetaText(title);
+  return cleanSeoTitle || (cleanTitle ? `${cleanTitle}${BLOG_TITLE_SUFFIX}` : '');
 }
 
 // OG image the page actually uses: socialImage, else the featured image.
