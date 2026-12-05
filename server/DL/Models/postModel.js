@@ -30,6 +30,8 @@ const PostSchema = new mongoose.Schema({
     required: true,
     unique: true
   },
+  // Old public slugs; /blog/<old> redirects (308) to the current slug.
+  previousSlugs: [{ type: String }],
   focusKeyword: {
     type: String,
     required: false
@@ -141,4 +143,6 @@ const PostSchema = new mongoose.Schema({
   },
 });
 
-export const postModel = mongoose.models.Post || mongoose.model('Post', PostSchema);
+PostSchema.index({ previousSlugs: 1 });
+
+export const postModel =mongoose.models.Post || mongoose.model('Post', PostSchema);

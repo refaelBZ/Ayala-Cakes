@@ -39,6 +39,7 @@ import {
   EMBEDDED_IMAGE_ERROR,
   HEADING_HELP,
   EDITOR_IMAGE_HELP,
+  POST_SLUG_CHANGE_NOTE,
   SEO_DESCRIPTION_HELP,
   SLUG_HELP,
   firstFieldKey,
@@ -1512,6 +1513,7 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
       </div>
       {slugPrompt !== null && (
         <SlugChangeDialog
+          description={POST_SLUG_CHANGE_NOTE}
           onCancel={() => setSlugPrompt(null)}
           onConfirm={() => {
             const status = slugPrompt;

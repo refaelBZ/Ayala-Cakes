@@ -8,7 +8,7 @@ import { normalizeCategoryIdWrite, withCategoryFields } from "@/utils/categoryRe
 import { serializeData } from "@/utils/serialization";
 import { preparePostWritePayload } from '@/utils/postWritePayload';
 import { applyPostWrite } from '@/server/functions/postWrite';
-import { duplicateSlugMessage, fieldsErrorResponse } from '@/server/functions/uniqueSlug';
+import { releasePreviousSlug, duplicateSlugMessage, fieldsErrorResponse } from '@/server/functions/uniqueSlug';
 import { ensureUniqueSlug } from '@/utils/slugUtils';
 
 function withCategoryFieldsListSafe(posts) {
@@ -51,6 +51,8 @@ export async function POST(req) {
       return NextResponse.json(fieldsErrorResponse(fields), { status: 400 });
     }
 
+    delete data.previousSlugs;
+    if (data.slug) await releasePreviousSlug(postModel, data.slug);
     const post = await postModel.create(data);
     revalidatePublicContent(['/blog', post?.slug ? `/blog/${post.slug}` : null]);
     return NextResponse.json({ success: true, data: post });

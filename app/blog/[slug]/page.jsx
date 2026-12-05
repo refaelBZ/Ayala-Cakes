@@ -1,7 +1,7 @@
 import styles from './style.module.scss';
 import { connectToMongo } from '@/server/DL/connectToMongo';
 import { getPostDisplayDate } from '@/utils/postPublishDate';
-import { getPostBySlug } from '@/server/BL/postService';
+import { getPostBySlug, getPostRedirectSlug } from '@/server/BL/postService';
 import { getPostCtaProducts } from '@/server/BL/postCtaService';
 import SinglePost from '@/Components/SinglePost';
 import { serializeData } from '@/utils/serialization';
@@ -12,6 +12,12 @@ import { jsonLd } from '@/utils/siteUrl';
 // ISR: revalidated hourly + on demand when a post is edited (see API routes)
 export const revalidate = 3600;
 
+/** Old slug of a renamed post: permanent redirect to its current address. */
+async function redirectIfRenamed(slug) {
+  const currentSlug = await getPostRedirectSlug(slug);
+  if (currentSlug) permanentRedirect(`/blog/${currentSlug}`);
+}
+
 //dynamic metadata for each post
 export async function generateMetadata({ params }) {
   await connectToMongo();
@@ -19,6 +25,7 @@ export async function generateMetadata({ params }) {
   const post = await getPostBySlug(decodedSlug);
   
   if (!post) {
+    await redirectIfRenamed(decodedSlug);
     return {
       title: 'פוסט לא נמצא',
       description: 'הפוסט שחיפשת לא נמצא במערכת'
@@ -53,6 +60,7 @@ export default async function BlogPostPage({ params }) {
   const post = await getPostBySlug(decodedSlug);
   
   if (!post) {
+    await redirectIfRenamed(decodedSlug);
     notFound();
   }
 
