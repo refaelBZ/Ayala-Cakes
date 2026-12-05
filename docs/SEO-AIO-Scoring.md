@@ -157,11 +157,11 @@ Each check returns `{ status, message }` unless noted as boolean.
 
 | Check | Pass condition | Fail message (Hebrew) |
 |-------|----------------|---------------------|
-| Keyword in title | `includesKeyword(title, focusKeyword)` | הוסיפי את מילת המפתח לכותרת הפוסט |
+| Keyword in title | `includesKeyword(getPostSeoTitle(post), focusKeyword)` — the rendered `<title>` (`seoTitle`, else `title` + `BLOG_TITLE_SUFFIX`) | הוסיפי את מילת המפתח לכותרת ה-SEO |
 | Keyword in meta description | `includesKeyword(metaDescription, focusKeyword)` | שלבי את מילת המפתח ב-Meta Description |
 | Keyword in content | `countKeyword > 0` or substring in plain text | מילת המפתח לא נמצאה בתוכן |
 | Keyword in first paragraph | keyword in `firstParagraphText(content)` | שלבי את מילת המפתח בפסקה הראשונה |
-| Keyword in slug | slug contains keyword with spaces → hyphens | הוסף את מילת המפתח ל-URL |
+| Keyword in slug | decoded slug contains keyword with spaces → hyphens. **N/A (`null`)** when the keyword is Hebrew and the slug has no Hebrew; the keyword sub-score is then rescaled (÷90×100) | הוסף את מילת המפתח ל-URL |
 | Density in range | 0.5% ≤ density ≤ 3.0% | נמוכה/גבוהה מדי + percentage |
 | **Keyword stuffing** | NOT (density > 3% OR keyword ≥2× in title OR ≥2× in meta) | זוהתה דחיסת מילות מפתח |
 
@@ -214,7 +214,7 @@ Sentence split: `.`, `!`, `?`
 | Check | Field | Pass condition |
 |-------|-------|----------------|
 | Featured image | `formData.image` | non-empty URL |
-| Social / OG image | `formData.socialImage` | non-empty |
+| Social / OG image | `getPostSocialImage(post)` | a URL in `socialImage`, else the featured image (same fallback as the page). Text that is not a URL → `bad` |
 | In-content images | HTML `<img>` | optional; alt text checked if present |
 | Alt text | in-content images | every `<img>` has non-empty `alt="..."` |
 
@@ -276,13 +276,13 @@ Final: `min(100)`.
 
 | Signal | Points |
 |--------|--------|
-| Title length `good` | +20 |
-| Title length `ok` | +15 |
+| Rendered `<title>` length `good` | +20 |
+| Rendered `<title>` length `ok` | +15 |
 | Meta description `good` | +20 |
 | Meta description `ok` | +15 |
 | Slug present | +20 |
 | Featured image present | +20 |
-| Social image present | +20 |
+| OG image resolvable (social or featured) | +20 |
 
 Final: `min(100)`.
 

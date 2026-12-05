@@ -299,7 +299,8 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
           secondaryKeywords: normalizeKeywordsList(seoData.secondaryKeywords),
           longtailKeywords: normalizeKeywordsList(seoData.longtailKeywords),
           callToAction: seoData.callToAction || '',
-          socialImage: seoData.ogImageDescription || ''
+          // ogImageDescription is text, not an image URL: keep the admin's image
+          socialImage: prev.socialImage
         }));
 
         // שמירת FAQ שנוצר
@@ -1153,12 +1154,14 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
                     </span>
                     {formData.focusKeyword && (
                       <div className={styles.lengthIndicator}>
-                        <SeoStatusIndicator 
-                          {...getBooleanStatus(
-                            seoAnalysis.urlSlugOptimal,
-                            "מילת המפתח נמצאת ב-URL",
-                            "הוסף את מילת המפתח ל-URL"
-                          )} 
+                        <SeoStatusIndicator
+                          {...(seoAnalysis.urlSlugOptimal === null
+                            ? { status: 'neutral', message: 'כתובת באנגלית — לא נבדקת מול מילת מפתח בעברית' }
+                            : getBooleanStatus(
+                                seoAnalysis.urlSlugOptimal,
+                                "מילת המפתח נמצאת ב-URL",
+                                "הוסף את מילת המפתח ל-URL"
+                              ))}
                         />
                       </div>
                     )}
@@ -1181,7 +1184,7 @@ export default function SeoEditor({ postId, blogCategories = [] }) {
                   <div className={styles.fieldHeader}>
                     <label>כותרת SEO</label>
                     <div className={styles.lengthIndicator}>
-                      <SeoStatusIndicator {...(formData.seoTitle ? seoAnalysis.seoTitleLength : seoAnalysis.titleLength)} />
+                      <SeoStatusIndicator {...seoAnalysis.seoTitleLength} />
                     </div>
                   </div>
                   <input

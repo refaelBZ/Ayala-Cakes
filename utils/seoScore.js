@@ -18,6 +18,27 @@ export const SEO_GUIDELINES = {
   directAnswer: { minWords: 40, maxWords: 120 }, // opening paragraph
 };
 
+// The <title> a blog post actually renders with (app/blog/[slug]/page.jsx).
+// Scoring must measure this, not the on-page H1 title.
+export const BLOG_TITLE_SUFFIX = ' - בלוג הקונדיטוריה של אילה';
+
+export function getPostSeoTitle({ seoTitle = '', title = '' } = {}) {
+  return seoTitle || (title ? `${title}${BLOG_TITLE_SUFFIX}` : '');
+}
+
+// OG image the page actually uses: socialImage, else the featured image.
+// Only a real URL counts (guards against stray text in the field).
+export function isImageUrl(value) {
+  return /^(https?:)?\/\//i.test((value || '').trim()) || (value || '').trim().startsWith('/');
+}
+
+export function getPostSocialImage({ socialImage = '', image = '' } = {}) {
+  if (isImageUrl(socialImage)) return socialImage;
+  return isImageUrl(image) ? image : '';
+}
+
+const HEBREW_LETTER = /[֐-׿]/;
+
 function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -108,8 +129,10 @@ export function analyzePost(formData) {
   const totalWords = wordCount(plainText);
 
   // ---- Field lengths -------------------------------------------------------
+  const renderedTitle = getPostSeoTitle({ seoTitle, title });
+  const ogImage = getPostSocialImage({ socialImage, image });
   const titleLength = lengthStatus('title', title);
-  const seoTitleLength = lengthStatus('seoTitle', seoTitle || title);
+  const seoTitleLength = lengthStatus('seoTitle', renderedTitle);
   const descriptionLength = lengthStatus('metaDescription', metaDescription);
   const contentLength = lengthStatus('content', content);
   const summaryLength = lengthStatus('summary', summary);
@@ -118,15 +141,25 @@ export function analyzePost(formData) {
   // ---- Keyword signals -----------------------------------------------------
   const keywordOccurrences = countKeyword(plainText, focusKeyword);
   const keywordDensity = totalWords > 0 ? (keywordOccurrences / totalWords) * 100 : 0;
-  const keywordInTitle = includesKeyword(title, focusKeyword);
+  const keywordInTitle = includesKeyword(renderedTitle, focusKeyword);
   const keywordInDescription = includesKeyword(metaDescription, focusKeyword);
   const keywordInContent = keywordOccurrences > 0 || includesKeyword(plainText, focusKeyword);
   const firstParagraph = firstParagraphText(content);
   const keywordInFirstParagraph = includesKeyword(firstParagraph, focusKeyword);
-  const urlSlugOptimal = Boolean(
-    slug && focusKeyword &&
-    slug.toLowerCase().includes(focusKeyword.trim().toLowerCase().replace(/\s+/g, '-'))
+  // Slugs are usually English while the keyword is Hebrew: then the check
+  // cannot pass by design, so it is N/A (null) and left out of the score.
+  const decodedSlug = (() => {
+    try { return decodeURIComponent(slug); } catch { return slug; }
+  })();
+  const urlSlugApplicable = !(
+    HEBREW_LETTER.test(focusKeyword) && !HEBREW_LETTER.test(decodedSlug)
   );
+  const urlSlugOptimal = urlSlugApplicable
+    ? Boolean(
+        decodedSlug && focusKeyword &&
+        decodedSlug.toLowerCase().includes(focusKeyword.trim().toLowerCase().replace(/\s+/g, '-'))
+      )
+    : null;
 
   const { min: dMin, max: dMax } = SEO_GUIDELINES.keywordDensity;
   const densityInRange = keywordDensity >= dMin && keywordDensity <= dMax;
@@ -141,7 +174,7 @@ export function analyzePost(formData) {
           : { status: 'good', message: `צפיפות מילת מפתח אופטימלית (${keywordDensity.toFixed(1)}%)` };
 
   // Stuffing: over-density, or the keyword repeated inside title / meta description
-  const keywordInTitleCount = countKeyword(title, focusKeyword);
+  const keywordInTitleCount = countKeyword(renderedTitle, focusKeyword);
   const keywordInDescCount = countKeyword(metaDescription, focusKeyword);
   const isStuffing = Boolean(
     focusKeyword && (keywordDensity > dMax || keywordInTitleCount >= 2 || keywordInDescCount >= 2)
@@ -253,9 +286,13 @@ export function analyzePost(formData) {
     : hasImages
       ? { status: 'good', message: 'כל התמונות כוללות טקסט חלופי' }
       : { status: 'neutral', message: 'אין תמונות בתוכן' };
-  const socialImageStatus = socialImage
-    ? { status: 'good', message: 'תמונה לרשתות חברתיות קיימת' }
-    : { status: 'warning', message: 'חסרה תמונה לרשתות חברתיות' };
+  const socialImageStatus = socialImage && !isImageUrl(socialImage)
+    ? { status: 'bad', message: 'בשדה התמונה לרשתות יש טקסט ולא קישור לתמונה' }
+    : isImageUrl(socialImage)
+      ? { status: 'good', message: 'תמונה לרשתות חברתיות קיימת' }
+      : ogImage
+        ? { status: 'good', message: 'בשיתוף תוצג התמונה הראשית' }
+        : { status: 'warning', message: 'חסרה תמונה לרשתות חברתיות' };
 
   // ---- Scores ---------------------------------------------------------------
   let keywordScore = 0;
@@ -265,8 +302,10 @@ export function analyzePost(formData) {
   if (keywordInFirstParagraph) keywordScore += 15;
   if (urlSlugOptimal) keywordScore += 10;
   if (densityInRange) keywordScore += 30;
+  // N/A slug check: rescale so the max stays reachable (90 → 100)
+  if (!urlSlugApplicable) keywordScore = (keywordScore / 90) * 100;
   if (isStuffing) keywordScore -= 25; // active penalty, not just a warning
-  keywordScore = Math.max(0, Math.min(100, keywordScore));
+  keywordScore = Math.round(Math.max(0, Math.min(100, keywordScore)));
 
   let contentScore = 0;
   if (contentLength.status === 'good') contentScore += 20;
@@ -283,13 +322,13 @@ export function analyzePost(formData) {
   contentScore = Math.min(100, contentScore);
 
   let metadataScore = 0;
-  if (titleLength.status === 'good') metadataScore += 20;
-  else if (titleLength.status === 'ok') metadataScore += 15;
+  if (seoTitleLength.status === 'good') metadataScore += 20;
+  else if (seoTitleLength.status === 'ok') metadataScore += 15;
   if (descriptionLength.status === 'good') metadataScore += 20;
   else if (descriptionLength.status === 'ok') metadataScore += 15;
   if (slug) metadataScore += 20;
   if (image) metadataScore += 20;
-  if (socialImage) metadataScore += 20;
+  if (ogImage) metadataScore += 20;
   metadataScore = Math.min(100, metadataScore);
 
   let uxScore = 0;
@@ -308,11 +347,11 @@ export function analyzePost(formData) {
     { failed: isStuffing, status: 'bad', message: keywordStuffing.message, impact: 6.25 },
     { failed: Boolean(focusKeyword) && !densityInRange && !isStuffing, status: 'warning', message: keywordDensityStatus.message, impact: 7.5 },
     { failed: contentLength.status === 'bad', status: 'bad', message: `התוכן קצר מדי — הרחיבי לפחות ל-${SEO_GUIDELINES.content.min} מילים`, impact: 6 },
-    { failed: Boolean(focusKeyword) && !keywordInTitle, status: 'bad', message: 'הוסיפי את מילת המפתח לכותרת הפוסט', impact: 5 },
+    { failed: Boolean(focusKeyword) && !keywordInTitle, status: 'bad', message: 'הוסיפי את מילת המפתח לכותרת ה-SEO (או לכותרת הפוסט)', impact: 5 },
     { failed: descriptionLength.status === 'bad' || descriptionLength.status === 'pending', status: 'warning', message: `כתבי Meta Description באורך ${SEO_GUIDELINES.metaDescription.min}-${SEO_GUIDELINES.metaDescription.max} תווים`, impact: 5 },
     { failed: descriptionLength.status === 'warning', status: 'warning', message: descriptionLength.message ? `Meta Description ${descriptionLength.message}` : `קצרי את ה-Meta Description מתחת ל-${SEO_GUIDELINES.metaDescription.max} תווים`, impact: 5 },
     { failed: !image, status: 'warning', message: 'הוסיפי תמונה ראשית לפוסט', impact: 5 },
-    { failed: !socialImage, status: 'warning', message: 'הוסיפי תמונה לשיתוף ברשתות חברתיות', impact: 5 },
+    { failed: !ogImage || (Boolean(socialImage) && !isImageUrl(socialImage)), status: socialImageStatus.status, message: socialImageStatus.message, impact: 5 },
     { failed: fpWords > 0 && !directAnswerOk, status: 'warning', message: directAnswer.message, impact: 4.5 },
     { failed: h1Count > 0, status: 'bad', message: h1InContent.message, impact: 4 },
     { failed: Boolean(focusKeyword) && !keywordInFirstParagraph, status: 'bad', message: 'שלבי את מילת המפתח בפסקה הראשונה', impact: 3.75 },
